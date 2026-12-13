@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audioGain } from './audio-timeline';
+import { readLayerFile } from './layer-media';
 
 export function useTimelineAudio(clips, time, playing, measure = false) {
   const element = useRef(null);
   const players = useRef(new Map()).current;
   const graph = useRef(null);
   const [error, setError] = useState('');
+  const [mediaRevision, assetReady] = useState(0);
 
   function audioGraph() {
     if (!graph.current && typeof AudioContext === 'function') {
@@ -33,12 +35,14 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
 
   function remove(port, lane) {
     lane.pending = null;
+    lane.file = null;
     lane.media.pause();
     lane.source?.disconnect();
     lane.gain?.disconnect();
     lane.media.removeAttribute('src');
     lane.media.load();
     lane.media.remove();
+    if (lane.url) URL.revokeObjectURL(lane.url);
     players.delete(port);
   }
 
@@ -68,14 +72,39 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
       const fileChanged = lane.file !== clip.data.file;
       const changed = fileChanged || lane.clip?.id !== clip.id || lane.clip?.start !== clip.start || lane.clip?.offset !== clip.offset;
       if (fileChanged) {
+        media.pause();
+        if (lane.url) {
+          URL.revokeObjectURL(lane.url);
+          lane.url = null;
+        }
         lane.file = clip.data.file;
         lane.pending = null;
         lane.failed = false;
-        media.src = lane.file.src;
+        lane.loading = !lane.file.src;
+        if (!lane.loading) media.src = lane.file.src;
+        else {
+          const file = lane.file;
+          media.removeAttribute('src');
+          media.load();
+          readLayerFile(file).then((blob) => {
+            if (lane.file !== file) return;
+            lane.url = URL.createObjectURL(blob);
+            media.src = lane.url;
+            lane.loading = false;
+            assetReady((revision) => revision + 1);
+          }).catch((issue) => {
+            if (lane.file === file) setError(issue.uiMessage ?? 'A hangsáv lejátszása sikertelen.');
+          });
+        }
         setError('');
       }
-      const offset = clip.offset + at - clip.start;
-      if (changed || seek || (!media.seeking && Math.abs(media.currentTime - offset) > (running ? .12 : .02))) media.currentTime = offset;
+      if (lane.loading) continue;
+      const sourceTime = Math.max(0, clip.offset + at - clip.start);
+      const cycle = clip.loopDuration ? Math.floor(sourceTime / clip.loopDuration) : 0;
+      const offset = clip.loopDuration ? sourceTime % clip.loopDuration : sourceTime;
+      media.loop = Boolean(clip.loopDuration && Math.abs(media.duration - clip.loopDuration) < .02);
+      if (changed || seek || cycle !== (lane.cycle ?? 0) || (!media.seeking && Math.abs(media.currentTime - offset) > (running ? .12 : .02))) media.currentTime = offset;
+      lane.cycle = cycle;
       lane.clip = clip;
       if (mixer && !lane.gain) {
         lane.source = mixer.context.createMediaElementSource(media);
@@ -115,7 +144,7 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
     return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
   }) ?? [0, 0], []);
 
-  useEffect(() => { sync(time, playing); }, [clips, time, playing]);
+  useEffect(() => { sync(time, playing); }, [clips, time, playing, mediaRevision]);
   useEffect(() => () => {
     for (const [port, lane] of players) remove(port, lane);
     graph.current?.context.close().catch(() => {});

@@ -1,9 +1,11 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { makeTimelineScene } from './scene';
+import { getCompositorEngine } from './gpu-compositor';
 import { formats, resolutions } from './project';
-import { backgroundImageSources, loadImage, movingBackground } from './background';
+import { backgroundImageSources, backgroundLayers, loadImage, movingBackground } from './background';
 import { backgroundPatternLoads } from './background-patterns';
-import { captionFrameRanges } from './timeline';
+import { captionFrameRanges, timelineBackgrounds, timelineCaptions } from './timeline';
+import { readLayerFile } from './layer-media';
 import { loadCaptionFonts } from './caption-fonts';
 import { localizedError, message } from './i18n.js';
 
@@ -45,9 +47,10 @@ export async function renderVideo(timeline, settings, report) {
   }
 
   const clips = timeline.audio.filter(({ start, end }) => end > start);
+  const engines = { compositor: 'Canvas 2D', encoder: 'FFmpeg' };
   let blob = await renderPicture(timeline, settings, clips.length
     ? (status) => report({ ...status, progress: status.progress * .92 })
-    : report, prepareFrame);
+    : report, prepareFrame, engines, () => { preparedFrames = 0; preparationMs = 0; });
   if (clips.length && settings.format === 'mp4') {
     blob = await encodeSoundtrack(blob, clips, timeline, settings, report);
   } else if (clips.length) {
@@ -57,7 +60,7 @@ export async function renderVideo(timeline, settings, report) {
     blob = await muxWebmAudio(blob, audio);
   }
   return { blob, stats: {
-    format: settings.format, resolution: settings.resolution, fps: settings.fps,
+    ...engines, format: settings.format, resolution: settings.resolution, fps: settings.fps,
     preparedFrames, preparationMs, outputFrames: timeline.frameCount, totalMs: performance.now() - started,
   } };
 }
@@ -67,10 +70,7 @@ async function encodeSoundtrack(video, clips, timeline, settings, report) {
   const { duration, frameCount } = timeline;
   report({ progress: 91, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   const sources = [...new Set(clips.map(({ data }) => data.file))];
-  const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map(async ({ src }) => {
-    const response = await fetch(src);
-    return response.blob();
-  }))]);
+  const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map(readLayerFile))]);
   const mount = `/soundtrack-${crypto.randomUUID()}`;
   const videoName = `picture.${format}`;
   const output = `${mount}.${video ? format : 'flac'}`;
@@ -83,11 +83,14 @@ async function encodeSoundtrack(video, clips, timeline, settings, report) {
     const split = outputs.length > 1 ? `,asplit=${outputs.length}` : '';
     return `[${index + (video ? 1 : 0)}:a:0]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB${split}${outputs.join('')}`;
   });
-  clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut }, index) => {
+  clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut, loopDuration }, index) => {
     const length = Math.max(1, samples(end) - samples(start));
     const fades = [[fadeIn, 'in'], [fadeOut, 'out']].flatMap(([fade, type]) => fade
       ? [`afade=t=${type}:ss=${samples(fade.start)}:ns=${Math.max(1, samples(fade.length))},`] : []);
-    filters.push(`[source${index}]${fades.join('')}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length},adelay=${samples(start)}S:all=1[clip${index}]`);
+    const cycle = Math.max(1, samples(loopDuration ?? 0));
+    const repeat = loopDuration && samples(offset + duration) > cycle
+      ? `apad=whole_len=${cycle},atrim=end_sample=${cycle},aloop=loop=-1:size=${cycle},` : '';
+    filters.push(`[source${index}]${fades.join('')}${repeat}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length},adelay=${samples(start)}S:all=1[clip${index}]`);
   });
   const mixInputs = clips.map((_, index) => `[clip${index}]`).join('');
   const mix = clips.length > 1 ? `amix=inputs=${clips.length}:duration=longest:normalize=0,` : '';
@@ -127,12 +130,13 @@ async function encodeSoundtrack(video, clips, timeline, settings, report) {
   }
 }
 
-async function renderPicture(timeline, settings, report, prepareFrame) {
-  const backgrounds = timeline.scenes.map(({ background }) => background);
+async function renderPicture(timeline, settings, report, prepareFrame, engines, resetMeasurements) {
+  const backgrounds = timelineBackgrounds(timeline).flatMap(backgroundLayers);
   const sources = backgroundImageSources(backgrounds);
-  const [imageEntries] = await Promise.all([
+  const [imageEntries, engine] = await Promise.all([
     Promise.all(sources.map(async (src) => [src, await loadImage(src)])),
-    loadCaptionFonts(timeline.scenes.map(({ text }) => text)),
+    getCompositorEngine(),
+    loadCaptionFonts(timelineCaptions(timeline)),
     ...backgroundPatternLoads(backgrounds),
   ]);
   const { width, height } = resolutions[settings.resolution];
@@ -140,9 +144,12 @@ async function renderPicture(timeline, settings, report, prepareFrame) {
   const outputFile = `present-fflow.${settings.format}`;
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width, height });
-  const draw = makeTimelineScene(canvas, timeline, new Map(imageEntries));
+  const images = new Map(imageEntries);
+  const direct = engine?.usable && settings.encoder !== 'ffmpeg'
+    ? Object.assign(document.createElement('canvas'), { width, height }) : null;
+  let draw = makeTimelineScene(canvas, timeline, images, { engine, display: direct });
   const { frameCount } = timeline;
-  const frameRanges = timeline.scenes.flatMap((scene) => movingBackground(scene.background)
+  const frameRanges = timeline.scenes.flatMap((scene) => scene.composition || movingBackground(scene.background)
     ? [{ start: scene.start, end: scene.end }] : captionFrameRanges(scene, timeline.fps));
   for (const { transition } of timeline.scenes) {
     if (transition) frameRanges.push({ start: transition.start, end: transition.end + 1 });
@@ -150,11 +157,25 @@ async function renderPicture(timeline, settings, report, prepareFrame) {
   const visualEnd = timeline.scenes.at(-1)?.end ?? 0;
   if (frameCount > visualEnd) frameRanges.push({ start: Math.max(0, visualEnd - 1), end: Math.max(1, visualEnd) });
   const needsFrame = (index) => frameRanges.some(({ start, end }) => start <= index && index < end);
-  if (settings.format === 'webm') {
-    const { encodeWebm } = await import('./webm');
-    return encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
+  const finish = () => { engines.compositor = draw.backend(); draw.close(); };
+  if (direct) {
+    try {
+      const { tryBrowserEncoder } = await import('./browser-video-encoder');
+      const video = await tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
+      if (video) { engines.encoder = 'WebCodecs'; finish(); return video; }
+      draw.close();
+      draw = makeTimelineScene(canvas, timeline, images, { engine });
+      resetMeasurements();
+    } catch (issue) { finish(); throw issue; }
   }
-  await loadEngine();
+  if (settings.format === 'webm') {
+    try {
+      const { encodeWebm } = await import('./webm');
+      return await encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
+    } finally {
+      finish();
+    }
+  }
   const captureFrames = Math.max(...frameRanges.map(({ end }) => end));
   const frames = [];
   const encoding = message('{0} kódolása', container);
@@ -168,10 +189,12 @@ async function renderPicture(timeline, settings, report, prepareFrame) {
   };
 
   try {
+    await loadEngine();
     let lastFrame;
     for (let index = 0; index < captureFrames; index += 1) {
       if (needsFrame(index)) {
-        lastFrame = await prepareFrame(() => {
+        lastFrame = await prepareFrame(async () => {
+          if (draw.prepare) await draw.prepare(index / settings.fps);
           draw(index / settings.fps);
           return capture(canvas);
         });
@@ -199,6 +222,7 @@ async function renderPicture(timeline, settings, report, prepareFrame) {
     if (result !== 0) throw localizedError('Az FFmpeg nem tudta elkészíteni a(z) {0} fájlt.', container);
     return new Blob([await ffmpeg.readFile(outputFile)], { type: mime });
   } finally {
+    finish();
     ffmpeg.off('progress', progress);
     if (ffmpeg.loaded) await Promise.allSettled([
       inputMount && (async () => {

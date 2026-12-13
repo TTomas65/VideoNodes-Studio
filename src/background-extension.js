@@ -1,9 +1,15 @@
 import { paintLightStreaks } from './light-streaks.js';
 import { lightStreaksControls, lightStreaksEngine } from './light-streaks-settings.js';
+import { halftoneControls, halftoneEngine } from './halftone-settings.js';
+import { paintHalftone } from './halftone.js';
 
 export const backgroundModes = { gradient: 'Színátmenet és animáció', pattern: 'Generált minták', image: 'Képfeltöltés' };
 
 const engine = 'canvas-2d';
+const patternEngines = new Map([
+  [lightStreaksEngine, { controls: lightStreaksControls, paint: paintLightStreaks, moving: ({ speed }) => speed !== 0 }],
+  [halftoneEngine, { controls: halftoneControls, paint: paintHalftone, moving: ({ speed, autoRipples }) => speed !== 0 || autoRipples }],
+]);
 const hex = (value) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const numeric = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -44,10 +50,11 @@ export function readBackgroundExtension(value) {
     require(typeof value?.mode === 'string' && Object.hasOwn(backgroundModes, value.mode));
     const id = boundedText(value.id, 128);
     const title = boundedText(value.title, 128);
-    if (value.engine === lightStreaksEngine) {
+    const patternEngine = patternEngines.get(value.engine);
+    if (patternEngine) {
       require(value.mode === 'pattern');
-      const controls = lightStreaksControls.map((field) => ({ ...field, initial: controlValue(field, value.initial?.[field.key]) }));
-      return { id, title, mode: value.mode, engine: lightStreaksEngine, animated: value.animated === true, controls,
+      const controls = patternEngine.controls.map((field) => ({ ...field, initial: controlValue(field, value.initial?.[field.key]) }));
+      return { id, title, mode: value.mode, engine: value.engine, animated: value.animated === true, controls,
         initial: Object.fromEntries(controls.map(({ key, initial }) => [key, initial])) };
     }
     require(value.engine === engine);
@@ -133,7 +140,7 @@ export function readBackgroundExtensions(value) {
 
 export const activeBackgroundExtension = (background) => background?.extensions?.[background.mode];
 export const backgroundExtensionMoves = ({ definition, values }) =>
-  definition.animated && (definition.engine !== lightStreaksEngine || values.speed !== 0);
+  definition.animated && (patternEngines.get(definition.engine)?.moving(values) ?? true);
 
 export function setBackgroundExtension(background, instance) {
   const { extensions: installed, ...settings } = background;
@@ -154,12 +161,14 @@ function evaluate(value, scope) {
 
 const paintColor = (value, scope) => value.startsWith('$') ? scope[value.slice(1)] : value;
 
-export function paintBackgroundExtension(ctx, width, height, { definition, values }, time) {
-  if (definition.engine === lightStreaksEngine) {
-    paintLightStreaks(ctx, width, height, values, definition.animated && numeric(time) ? time : 0);
+export function paintBackgroundExtension(ctx, width, height, { definition, values }, time, interaction) {
+  const frameTime = definition.animated && numeric(time) ? time : 0;
+  const patternEngine = patternEngines.get(definition.engine);
+  if (patternEngine) {
+    patternEngine.paint(ctx, width, height, values, frameTime, interaction);
     return;
   }
-  const scope = { ...values, time: definition.animated && numeric(time) ? time : 0, index: 0, fraction: 0 };
+  const scope = { ...values, time: frameTime, index: 0, fraction: 0 };
   const size = Math.min(width, height);
   const number = (value, min, max) => clamp(evaluate(value, scope), min, max);
   ctx.save();

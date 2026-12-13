@@ -1,20 +1,22 @@
-# VideoNodes
+# VideoNodes Studio
 
-**VideoNodes is an open-source project in active development.** It is a node-based workspace for creating animated presentation videos, titles, and motion graphics in the browser. Connect text, backgrounds, transitions, and sound on a React Flow canvas, preview the sequence, and export a video.
+![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
-[**Try VideoNodes online**](https://present-fflow.spectacularnarwhal10.chatgpt.site/)
+**VideoNodes is an open-source project in active development!** Development is still in a very early beta stage, and several features can already be used to create engaging video animations.
 
-The core workflow below is available on the `main` branch. The screenshots use the **0.35 development workspace**. Features marked **0.35 development** may appear there before they reach GitHub or the hosted demo.
+VideoNodes Studio is a node-based creative environment for building dynamic video presentations, motion graphics, animations, and interactive visual experiences through a flexible, modular visual workflow. Connect animated text, backgrounds, media, transitions, and audio on the canvas. Preview individual cards, build a layered composition, and export your video.
 
-![The English VideoNodes workspace showing connected Text, Background, FFmpeg Render, and Video player cards](docs/screenshots/workspace.jpg)
+[**Try VideoNodes Studio online**](https://present-fflow.spectacularnarwhal10.chatgpt.site/)
+
+![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Install and run locally
 
 Install **Node.js 22** with npm and Git. Clone the repository, then start the development server.
 
 ```bash
-git clone https://github.com/TTomas65/VideoNodes.git
-cd VideoNodes
+git clone https://github.com/TTomas65/VideoNodes-Studio.git
+cd VideoNodes-Studio
 npm ci
 npm run dev
 ```
@@ -30,17 +32,17 @@ npm run preview
 
 Vite writes the site to `dist/`. The build includes the encoder assets it needs to serve alongside the editor. The browser loads the appropriate encoder on the first export in each format, so the first render can take longer. Use the local preview server to test the build and serve the full `dist/` directory on an HTTPS static host to deploy it.
 
-In the right-hand **Properties → System settings → Language** menu, select **English** or **Magyar** (Hungarian). Hungarian is the initial default. **Browser capabilities** tests WebGL, WebGL 2, and WebGPU, and shows compatibility details and information from the latest render. Some generated backgrounds require WebGL or WebGL 2. Use that panel and the warnings on cards to see what the current browser can run.
+VideoNodes Studio opens in English on first launch. Choose **English** or **Magyar** (Hungarian) in **Properties → System settings → Language**. The browser remembers the choice. **Browser capabilities** tests WebGL, WebGL 2, and WebGPU and shows compatibility details and information from the latest render. Some generated backgrounds require WebGL or WebGL 2. Card warnings identify features that need capabilities the browser lacks.
 
 ## Make your first video
 
-1. Open **Sample** to see a Text card wired to **Scene 01**, a Background card wired to the renderer, and a Video player connected to its output.
-2. Change the text in the Text card or open **Edit text**. Use **Preview** to check the animation.
-3. Use **Edit background** to select a gradient, a generated pattern, or an uploaded image.
-4. Open **Edit videos** on the FFmpeg Render card to preview the sequence or adjust its timing on the timeline.
-5. Select **Start rendering**. When the video is ready, play it, turn on repeat, or download it from the Video player card.
+1. The default **Start_Animation** project combines animated 3D titles and generated backgrounds in the **Video Editor**, then connects that composition to **FFmpeg Render** and the **Video player**. Select **Sample** to reopen it.
+2. Press play on the **Video player** card to watch the live sequence.
+3. Open **Edit 3D text** on a title card or **Edit background** to change the visuals.
+4. Open **Video Editor** to change the order, timing, layering, or positioning of the clips.
+5. Select **Start rendering** on the **FFmpeg Render** card. Play or download the finished video from the **Video player**.
 
-The starter project uses **MP4 (H.264), 1920 × 1080, 30 fps, and Balanced quality**. Each connected scene gets its length from its source and timeline settings.
+Each connected scene gets its length from its source and timeline settings. For a smaller graph, connect a Text card to **Scene 01**, a Background card to the renderer, and a Video player to the renderer’s output.
 
 ## Canvas and cards
 
@@ -48,7 +50,7 @@ Click or drag a card from the library to add it. Drag between compatible output 
 
 Use the minimap, canvas search, zoom, and fit controls to navigate a large graph. Auto-arrange aligns cards to the grid and lays out each group before positioning it on the canvas. You can group a marquee selection of cards and give the group a name and a translucent color. The connection control switches between curved cables and right-angle routing. Highlights travel along active connections during live preview and rendering.
 
-**Expanded panels** controls the sidebars and console together. **Full view** gives the canvas almost the entire screen and keeps essential controls in a compact top bar.
+**Expanded panels** controls the sidebars and console together. **Full view** gives the canvas almost the entire screen and keeps essential controls in a compact top bar. The GitHub icon beside the search field opens the project repository in a new tab.
 
 ## Text and animation
 
@@ -61,7 +63,33 @@ Use the minimap, canvas search, zoom, and fit controls to navigate a large graph
 - **Timing.** Set an entrance, a middle phase, and an exit independently. The default entrance lasts 1.2 seconds. For a middle effect, set its animation length and optionally hold the finished caption for the rest of the middle phase. A 2-second effect and a 5-second middle phase yield 3 seconds of hold. The preview uses the sum of the active phases. **Full animation** plays the entire caption. **Effect animation** isolates the selected phase.
 - **Motion.** Browse animated samples for slides, fades, bounces, credits, glows, particle effects, and more. Each effect exposes its relevant controls, such as intensity, easing, direction, or the number of waves.
 
-**0.35 development.** Choose between displaying all lines together, revealing lines one after another with a configurable delay, or showing one line at a time in the same position. Single-line playback has its own hold timing and uses the selected middle and exit effects. Additional options include a bidirectional typewriter with a configurable cursor, 3D rotations with different axes and travel paths, write-on reveals, overshoot, glitch, and light sweeps.
+Choose between displaying all lines together, revealing lines one after another with a configurable delay, or showing one line at a time in the same position. Single-line playback has its own hold timing and uses the selected middle and exit effects. Additional options include a bidirectional typewriter with a configurable cursor, 3D rotations with different axes and travel paths, write-on reveals, overshoot, glitch, and light sweeps.
+
+## 3D text
+
+![The 3D Texts editor previewing an extruded title with material and bevel controls](docs/screenshots/3d-text-editor.jpg)
+
+Use the **3D Texts** card to create extruded titles with independent entrance, middle, and exit motion. The rich text editor supports formatting and materials on selected characters or lines. Adjust letter and line spacing, display lines together or in sequence, or use one line at a time.
+
+- Set extrusion, edge profiles, and face recesses. Link the rear bevel to the front or adjust it independently.
+- Apply materials to all surfaces or choose them separately for the front, edge, side, and back. Adjust color, roughness, texture scale, and surface relief, or use a configurable wireframe.
+- Position, rotate, and scale the title in the preview. Set the lighting and shadow, browse motion samples, or animate a title along a perspective scroll. Export a PNG or GLB from the editor, or connect the card to a video composition.
+
+## Image and video animation
+
+![The Image and video animation editor showing source media, a live motion preview, and template controls](docs/screenshots/image-video-animation.jpg)
+
+Drag images and videos into the **Image and video animation** editor or connect compatible background, image, and text cards. Reorder the media and choose from 24 motion templates, including the 3D Spiral, Liquid Carousel, Tilted Wall, and Wave Gallery. Adjust each template’s timing, direction, spacing, perspective, and effect controls. A media hold of zero keeps the motion continuous, and videos can loop while their cards move through the scene.
+
+The spatial templates route cards around one another during overlaps. The spiral can cast an adjustable shadow onto a background below it, and optional depth of field blurs or softens distant cards. **Lightweight preview** generates smaller copies to reduce the load while editing large video files. Connect the result to **Video Editor**, **FFmpeg Render**, or directly to the **Video player** for a live preview.
+
+## Video Editor
+
+![The Video Editor with a 3D title in the preview and connected text, background, and transition clips on the layer timeline](docs/screenshots/layered-video-editor.jpg)
+
+Combine connected cards and imported images, video, and audio on a layered timeline. Drag clips to place them in time, reorder layers to change what appears on top, trim or split video and audio, and select a visual layer to move, scale, or rotate it directly in the preview. Transition layers blend the visible layers on either side of the transition. Connect the finished composition to a player or to **FFmpeg Render**.
+
+For video clips, the masking toolbox can use SAM 2.1 to track an object and place the cutout on a new foreground layer. This lets you place an animated caption behind a person or object. Tracking requires a compatible WebGPU device and downloads model weights when first used.
 
 ## Backgrounds
 
@@ -77,13 +105,13 @@ Connect a Background card to the renderer for a shared background. Connect one d
 
 Save settings within each mode and reload them from the background editor. The card-header library opens installable background extensions. See the [extension format and bundled examples](presets/extensions/background/README.md).
 
-**0.35 development.** Image effects include looping zoom and waves, lighting and color modulation, monochrome sweeps, glints, selective blur, and animated line grids. A grid can also cycle through cells that fade into monochrome and black before recovering. The pattern library includes additional WebGL-based designs with their own controls.
+Image effects include looping zoom and waves, lighting and color modulation, monochrome sweeps, glints, selective blur, and animated line grids. A grid can also cycle through cells that fade into monochrome and black before recovering. The pattern library includes WebGL-based designs with their own controls.
 
 ## Scenes, transitions, and audio
 
-![The video editor with two scene tracks, a transition, an audio waveform, a time ruler, and source cards](docs/screenshots/video-timeline.jpg)
+![The FFmpeg Render timeline with two scene tracks, a transition, an audio waveform, a time ruler, and source cards](docs/screenshots/video-timeline.jpg)
 
-The FFmpeg Render card starts with four numbered scene inputs and one audio input. Use the **+** controls to add more. Connect Text cards to the scene inputs. The renderer follows their numeric order and skips empty inputs.
+The FFmpeg Render card starts with four numbered scene inputs and one audio input. Use the **+** controls to add more. Connect title cards or compositions to the scene inputs. The renderer follows their numeric order and skips empty inputs.
 
 Connect a Transition card to the numbered transition port between scenes. Use **Edit transitions** to compare animated A/B examples such as dissolve, spin, shatter, and page turn. Adjust the duration from 0.1 to 5 seconds and tune the effect’s direction, easing, or other controls. The transition overlaps the outgoing and incoming scenes, which reduces their combined running time.
 
@@ -101,9 +129,10 @@ In **Edit videos**:
 | Format | MP4 (H.264) or WebM (VP9) |
 | Resolution | 1280 × 720, 1920 × 1080, 3840 × 2160, 1080 × 1920 portrait, or 1080 × 1080 square |
 | Frame rate | 24, 25, 30, or 60 fps |
-| Quality | Quick preview (CRF 26), Balanced (CRF 20), or Studio quality (CRF 15) |
+| Encoder | Automatic acceleration (default) or FFmpeg with explicit CRF |
+| Quality | Quick preview, Balanced, or Studio quality. FFmpeg uses CRF 26, 20, or 15 respectively. The browser encoder uses a target bitrate scaled to resolution, frame rate, and quality. |
 
-The blue bars show progress for individual scenes and the full export. Rendering happens in the browser using WebAssembly encoders. High resolutions, long timelines, and complex effects take more memory and time. The Video player shows the live timeline before export and the finished video after rendering. Use its controls to seek, loop, enter fullscreen, or download the file.
+The blue bars show progress for individual scenes and the full export. Media Motion, Video Editor, and FFmpeg Render use a shared WebGPU compositor when available, with Canvas 2D as a fallback. Automatic export tries the browser's hardware-preferred WebCodecs encoder for the selected format and falls back to FFmpeg when needed. **Browser capabilities → Last render** shows the compositor and encoder used. High resolutions, concurrent video streams, and complex effects still affect playback and export speed. The Video player shows the live timeline before export and the finished video after rendering. Use its controls to seek, loop, enter fullscreen, or download the file.
 
 ## Projects, presets, and storage
 
@@ -113,9 +142,9 @@ Under **System settings → Save and restore**, use **Choose folder** to grant a
 
 - **Built-in and personal presets.** The app ships with a [bundled library](presets/bundled/README.md). Each gallery shows the types it can use. The common `.videonodes.json` format identifies the document type in both the filename and the JSON header, so you can keep several types in one folder and share individual files.
 - **Legacy local saves.** When running the local server, older project saves in `backups/saves/` and older text presets in `presets/text/` can still be opened.
-- **0.35 development.** **Save text block** stores the text and its formatting. **Save settings** captures the complete text animation, including its phases and tuning. Both support saving a new file or overwriting a selected personal save. The trash control removes a personal save after confirmation when the app has write access to its directory. The text library also accepts declarative text-style and keyframe animation extensions as `.text-extension.videonodes.json` files.
+- **Text presets.** **Save text block** stores the text and its formatting. **Save settings** captures the complete text animation, including its phases and tuning. Both support saving a new file or overwriting a selected personal save. The trash control removes a personal save after confirmation when the app has write access to its directory. The text library also accepts declarative text-style and keyframe animation extensions as `.text-extension.videonodes.json` files.
 
-## AI image generation · 0.35 development
+## AI image generation
 
 ![The AI Image Generation editor showing the prompt, aspect ratio and image format controls, reference area, and style presets](docs/screenshots/ai-image-editor.jpg)
 
@@ -127,6 +156,6 @@ T3 Code generation needs an Editor or Full access pairing and a provider session
 
 ## Libraries and project status
 
-VideoNodes uses [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
+VideoNodes Studio uses [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
 
 The application is evolving, and the hosted demo can lag behind development. The repository currently has no standalone project license file. Dependencies carry their own licenses.

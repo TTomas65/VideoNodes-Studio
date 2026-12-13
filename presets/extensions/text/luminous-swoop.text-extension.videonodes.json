@@ -1,0 +1,18 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "text-extension",
+  "id": "luminous-swoop",
+  "title": "Lendületes fénybehúzás",
+  "data": {
+    "type": "animation",
+    "phase": "entrance",
+    "seconds": 1.4,
+    "keyframes": [
+      { "at": 0, "x": -29, "y": 12, "rotation": -20, "scaleX": 0.62, "scaleY": 0.75, "opacity": 0, "blur": 42 },
+      { "at": 0.54, "x": 3, "y": -2, "rotation": 4, "scaleX": 1.10, "scaleY": 1.02, "opacity": 1, "blur": 2, "easing": "smooth" },
+      { "at": 0.82, "x": -0.75, "y": 0.55, "rotation": -1.2, "scaleX": 0.98, "scaleY": 0.99, "easing": "smooth" },
+      { "at": 1, "easing": "smooth" }
+    ]
+  }
+}

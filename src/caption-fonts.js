@@ -43,23 +43,23 @@ async function fetchStyles(font, variants) {
   return response.text();
 }
 
+export async function googleFontFaces(font, variants = catalog[font] ?? '') {
+  const css = await fetchStyles(font, variants);
+  return [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].flatMap(([, rules]) => {
+    const source = rules.match(/url\(['"]?(https:\/\/fonts\.gstatic\.com\/[\w./-]+)['"]?\)/)?.[1];
+    if (!source) return [];
+    const setting = (name) => rules.match(new RegExp(`(?:^|;)\\s*${name}:\\s*([^;]+)`))?.[1].trim();
+    return [{ source, style: setting('font-style') ?? 'normal', weight: setting('font-weight') ?? '400',
+      unicodeRange: setting('unicode-range') ?? 'U+0-10FFFF' }];
+  });
+}
+
 function registerGoogleFont(font) {
   const cached = requests.get(font);
   if (cached && (!cached.retryAt || cached.retryAt > Date.now())) return cached.promise;
   const entry = {};
-  entry.promise = fetchStyles(font, catalog[font]).then((css) => {
-    const faces = [];
-    for (const [, rules] of css.matchAll(/@font-face\s*\{([^}]+)\}/g)) {
-      const source = rules.match(/url\(['"]?(https:\/\/fonts\.gstatic\.com\/[\w./-]+)['"]?\)/)?.[1];
-      if (!source) continue;
-      const setting = (name) => rules.match(new RegExp(`(?:^|;)\\s*${name}:\\s*([^;]+)`))?.[1].trim();
-      const face = new FontFace(googleAlias(font), `url("${source}")`, {
-        style: setting('font-style') ?? 'normal',
-        weight: setting('font-weight') ?? '400',
-        unicodeRange: setting('unicode-range') ?? 'U+0-10FFFF',
-      });
-      faces.push(face);
-    }
+  entry.promise = googleFontFaces(font).then((descriptors) => {
+    const faces = descriptors.map(({ source, ...settings }) => new FontFace(googleAlias(font), `url("${source}")`, settings));
     if (!faces.length) throw new Error('A webfont nem tartalmaz betölthető változatot.');
     faces.forEach((face) => document.fonts.add(face));
     return true;

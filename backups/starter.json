@@ -1,29 +1,81 @@
 {
   "version": 1,
-  "name": "Nyitó animáció",
+  "name": "Start_Animation",
+  "wireStyle": "orthogonal",
   "nodes": [
-    {
-      "id": "text-1",
-      "type": "text",
-      "position": { "x": 0, "y": 0 },
-      "width": 296,
-      "data": { "text": "A történet\nitt kezdődik.", "font": "Inter", "color": "#f2f3fa", "effect": "slide", "seconds": 1.2 }
-    },
     {
       "id": "background-1",
       "type": "background",
-      "position": { "x": 6, "y": 634 },
-      "width": 294,
+      "position": {
+        "x": 1111.0163155105404,
+        "y": 2272.1123857895213
+      },
       "data": {
-        "mode": "gradient",
+        "mode": "pattern",
         "gradient": {
           "shape": "linear",
-          "stops": [{ "color": "#211637", "at": 0 }, { "color": "#7a3d83", "at": 50 }, { "color": "#eeb1a6", "at": 100 }],
+          "stops": [
+            {
+              "color": "#211637",
+              "at": 0
+            },
+            {
+              "color": "#7a3d83",
+              "at": 50
+            },
+            {
+              "color": "#eeb1a6",
+              "at": 100
+            }
+          ],
           "angle": 31,
           "scale": 100,
           "motion": "still",
           "period": 6,
           "intensity": 65
+        },
+        "pattern": {
+          "id": "golden-mist",
+          "animated": true,
+          "speed": 0.55,
+          "phase": 449.112,
+          "scale": 1.1,
+          "warp": 1.6,
+          "rotation": 0,
+          "flipX": false,
+          "flipY": false,
+          "seed": 3.3,
+          "refraction": false,
+          "bandStyle": "parallel",
+          "bands": 14,
+          "bandStrength": 0.14,
+          "bandAngle": 0,
+          "bandSpeed": 0,
+          "bandShade": 0,
+          "dispersion": 0,
+          "softness": 0,
+          "focusRadius": 1,
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "intensity": 1.1,
+          "contrast": 1,
+          "vignette": 0.35,
+          "grain": 0.09,
+          "grainSize": 1,
+          "opacity": 1,
+          "colors": [
+            "#0c0802",
+            "#f5b301",
+            "#ff6a00",
+            "#fff1c1",
+            "#ffffff"
+          ],
+          "lightOpacity": [
+            1,
+            1,
+            1,
+            1
+          ]
         },
         "image": null,
         "fit": "cover",
@@ -32,26 +84,567 @@
         "zoom": 100,
         "opacity": 100,
         "matte": "#111520"
-      }
+      },
+      "width": 294
     },
     {
-      "id": "render-1",
+      "id": "a6fd17e5-f207-4704-a3fd-244fe6e45183",
       "type": "render",
-      "position": { "x": 387, "y": 0 },
-      "width": 404,
-      "data": { "resolution": "1920x1080", "fps": 30, "sceneDurations": [null, null, null, null], "audioSlots": [null], "format": "mp4", "crf": 20 }
+      "position": {
+        "x": 2165.9357463779434,
+        "y": 1640.683975491852
+      },
+      "data": {
+        "resolution": "1920x1080",
+        "fps": 30,
+        "sceneDurations": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "audioSlots": [
+          null
+        ],
+        "format": "mp4",
+        "crf": 20
+      },
+      "width": 404
     },
     {
-      "id": "video-1",
+      "id": "74311261-a90b-4b83-bb1f-1ea44815ebbb",
       "type": "video",
-      "position": { "x": 900, "y": -3 },
-      "width": 572,
-      "data": { "loop": false }
+      "position": {
+        "x": 2723.4284180063637,
+        "y": 1649.9474296705243
+      },
+      "data": {
+        "loop": false
+      },
+      "width": 1550
+    },
+    {
+      "id": "c2aad7d7-c91d-494b-ba64-a95f2de3455e",
+      "type": "background",
+      "position": {
+        "x": 1098.3744385800942,
+        "y": 1881.4165092775397
+      },
+      "data": {
+        "mode": "pattern",
+        "gradient": {
+          "shape": "linear",
+          "stops": [
+            {
+              "color": "#211637",
+              "at": 0
+            },
+            {
+              "color": "#7a3d83",
+              "at": 50
+            },
+            {
+              "color": "#eeb1a6",
+              "at": 100
+            }
+          ],
+          "angle": 31,
+          "scale": 100,
+          "motion": "still",
+          "period": 6,
+          "intensity": 65
+        },
+        "pattern": {
+          "id": "vanta-clouds2",
+          "animated": true,
+          "speed": 1,
+          "colors": [
+            "#000000",
+            "#5ca6ca",
+            "#334d80",
+            "#ffffff"
+          ],
+          "lightOpacity": [
+            1,
+            1,
+            1
+          ]
+        },
+        "image": null,
+        "fit": "cover",
+        "x": 50,
+        "y": 50,
+        "zoom": 100,
+        "opacity": 100,
+        "matte": "#111520"
+      },
+      "width": 294
+    },
+    {
+      "id": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "type": "layerEditor",
+      "position": {
+        "x": 1533.1176470588236,
+        "y": 1639.730542020023
+      },
+      "data": {
+        "ports": 8,
+        "clips": [
+          {
+            "id": "layer-07:c287e1e7-e991-43c0-9667-7f5ba8270d3e",
+            "start": 30.466666666666665,
+            "offset": 0,
+            "duration": 24.133333333333333,
+            "port": "layer-07",
+            "sourceId": "c287e1e7-e991-43c0-9667-7f5ba8270d3e"
+          },
+          {
+            "id": "layer-01:61170723-8be0-44c4-b249-fb6b14fee773",
+            "start": 0,
+            "offset": 0,
+            "duration": null,
+            "port": "layer-01",
+            "sourceId": "61170723-8be0-44c4-b249-fb6b14fee773"
+          },
+          {
+            "id": "layer-03:d42df166-5077-4b34-8a65-625c0fab3f10",
+            "start": 11.433333333333334,
+            "offset": 0,
+            "duration": null,
+            "port": "layer-03",
+            "sourceId": "d42df166-5077-4b34-8a65-625c0fab3f10"
+          },
+          {
+            "id": "layer-02:c2aad7d7-c91d-494b-ba64-a95f2de3455e",
+            "start": 0,
+            "offset": 0,
+            "duration": 30.7,
+            "port": "layer-02",
+            "sourceId": "c2aad7d7-c91d-494b-ba64-a95f2de3455e"
+          },
+          {
+            "id": "layer-04:a0018783-c23b-4366-a5b5-ba8776e5f31f",
+            "start": 24.733333333333334,
+            "offset": 0,
+            "duration": 3.7666666666666666,
+            "port": "layer-04",
+            "sourceId": "a0018783-c23b-4366-a5b5-ba8776e5f31f"
+          },
+          {
+            "id": "layer-05:background-1",
+            "start": 24.566666666666666,
+            "offset": 0,
+            "duration": 30.066666666666666,
+            "port": "layer-05",
+            "sourceId": "background-1"
+          }
+        ]
+      },
+      "width": 404
+    },
+    {
+      "id": "a0018783-c23b-4366-a5b5-ba8776e5f31f",
+      "type": "transition",
+      "position": {
+        "x": 1534.9242455410752,
+        "y": 2226.3763950902817
+      },
+      "data": {
+        "effect": "zoom",
+        "seconds": 0.8,
+        "tuning": {
+          "shatter": {
+            "curve": "smooth",
+            "columns": 10,
+            "spread": 169
+          }
+        }
+      },
+      "width": 280
+    },
+    {
+      "id": "61170723-8be0-44c4-b249-fb6b14fee773",
+      "type": "text3d",
+      "position": {
+        "x": 994.7851865306995,
+        "y": 1451.868684461603
+      },
+      "data": {
+        "text": "VideoNodes Studio",
+        "font": "Poppins",
+        "weight": 750,
+        "linePresentation": {
+          "mode": "multiline",
+          "delaySeconds": 0.5,
+          "holdSeconds": 1,
+          "middleEffect": "none",
+          "exitEffect": "wind",
+          "exitSeconds": 0.5
+        },
+        "shadow": {
+          "enabled": true,
+          "angle": 45,
+          "distance": 8,
+          "softness": 3,
+          "opacity": 39
+        },
+        "shape": {
+          "depth": 0.14,
+          "bevel": 0.005,
+          "edgeProfile": "chamfer",
+          "backEdgeLinked": true,
+          "rim": 0.037,
+          "recess": 0,
+          "recessProfile": "chamfer",
+          "face": "windmillTile",
+          "edge": "gold",
+          "side": "windmillTile",
+          "back": "windmillTile",
+          "textureScales": {
+            "face": 20,
+            "side": 20,
+            "back": 20
+          },
+          "roughness": 0.55,
+          "bump": 2,
+          "rig": "studio"
+        },
+        "motion": {
+          "entrance": "scroll",
+          "middle": "none",
+          "exit": "wind",
+          "entranceTime": 13,
+          "exitTime": 1,
+          "hold": 1.6,
+          "middleTime": 1.6,
+          "intensity": 0.3,
+          "middleIntensity": 1,
+          "stagger": 1,
+          "float": true,
+          "scroll": {
+            "direction": "spatialFront",
+            "effect": "tumble",
+            "topRotation": {
+              "x": 62,
+              "y": 0,
+              "z": 0
+            },
+            "frontRotation": {
+              "x": 37,
+              "y": 22,
+              "z": 0
+            }
+          },
+          "sand": {
+            "direction": "left",
+            "density": 89
+          }
+        },
+        "position": {
+          "x": 4,
+          "y": 1,
+          "rx": 3,
+          "ry": -59,
+          "rz": 0,
+          "scale": 951,
+          "tracking": 0.025,
+          "leading": 1.16,
+          "align": "center"
+        }
+      },
+      "width": 320
+    },
+    {
+      "id": "d42df166-5077-4b34-8a65-625c0fab3f10",
+      "type": "text3d",
+      "position": {
+        "x": 658.4517137241536,
+        "y": 1826.6146463063542
+      },
+      "data": {
+        "text": "V.0.40\nBeta ",
+        "font": "Poppins",
+        "weight": 750,
+        "runs": [
+          {
+            "start": 7,
+            "end": 12,
+            "size": 80,
+            "material": "chrome"
+          }
+        ],
+        "alignments": {
+          "0": "center",
+          "1": "center"
+        },
+        "lineSpacing": {
+          "0": -56,
+          "1": -56
+        },
+        "linePresentation": {
+          "mode": "staggered",
+          "delaySeconds": 0.5,
+          "holdSeconds": 1,
+          "middleEffect": "none",
+          "exitEffect": "wind",
+          "exitSeconds": 0.5
+        },
+        "shadow": {
+          "enabled": true,
+          "angle": 116,
+          "distance": 4,
+          "softness": 1.5,
+          "opacity": 60
+        },
+        "shape": {
+          "depth": 0.1,
+          "bevel": 0.005,
+          "edgeProfile": "round",
+          "backEdgeLinked": false,
+          "backBevel": 0.005,
+          "backEdgeProfile": "chamfer",
+          "rim": 0,
+          "recess": 0.005,
+          "recessProfile": "step",
+          "face": "blueGlass",
+          "edge": "gold",
+          "side": "blueGlass",
+          "back": "blueGlass",
+          "colors": {
+            "face": "#000cbf",
+            "side": "#000cbf",
+            "back": "#000cbf"
+          },
+          "textureScales": {
+            "face": 26,
+            "edge": 26,
+            "side": 26,
+            "back": 26
+          },
+          "roughness": 0.55,
+          "bump": 2,
+          "rig": "studio"
+        },
+        "motion": {
+          "entrance": "typewriter",
+          "middle": "breath",
+          "exit": "sand",
+          "entranceTime": 4.7,
+          "exitTime": 1,
+          "hold": 8,
+          "middleTime": 8,
+          "intensity": 1.85,
+          "middleIntensity": 1,
+          "stagger": 1,
+          "float": true,
+          "scroll": {
+            "direction": "spatial",
+            "effect": "tumble",
+            "topRotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "frontRotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          "sand": {
+            "direction": "left",
+            "density": 100
+          }
+        },
+        "position": {
+          "x": 2,
+          "y": 8,
+          "rx": -30,
+          "ry": 7,
+          "rz": 0,
+          "scale": 116,
+          "tracking": 0.025,
+          "leading": 1.16,
+          "align": "center"
+        }
+      },
+      "width": 320
+    },
+    {
+      "id": "c287e1e7-e991-43c0-9667-7f5ba8270d3e",
+      "type": "text3d",
+      "position": {
+        "x": 607.4059077551631,
+        "y": 2280.0499354520007
+      },
+      "data": {
+        "text": "From  Nodes  to  Motion",
+        "font": "Poppins",
+        "weight": 750,
+        "runs": [
+          {
+            "start": 6,
+            "end": 11,
+            "material": "gold"
+          },
+          {
+            "start": 13,
+            "end": 15,
+            "material": "clearGlass"
+          },
+          {
+            "start": 17,
+            "end": 23,
+            "material": "brushed"
+          }
+        ],
+        "linePresentation": {
+          "mode": "multiline",
+          "delaySeconds": 0.5,
+          "holdSeconds": 1,
+          "middleSeconds": 1,
+          "middleEffect": "none",
+          "exitEffect": "wind",
+          "exitSeconds": 0.5
+        },
+        "shadow": {
+          "enabled": true,
+          "angle": 45,
+          "distance": 4,
+          "softness": 0.8,
+          "opacity": 60
+        },
+        "shape": {
+          "depth": 0.14,
+          "bevel": 0.005,
+          "edgeProfile": "chamfer",
+          "backEdgeLinked": true,
+          "rim": 0.037,
+          "recess": 0,
+          "recessProfile": "chamfer",
+          "face": "wireGlass",
+          "edge": "gold",
+          "side": "wireGlass",
+          "back": "wireGlass",
+          "wireGrids": {
+            "face": {
+              "pattern": "hexagon",
+              "density": 33,
+              "thickness": 3
+            },
+            "edge": {
+              "pattern": "hexagon",
+              "density": 33,
+              "thickness": 3
+            },
+            "side": {
+              "pattern": "hexagon",
+              "density": 33,
+              "thickness": 3
+            },
+            "back": {
+              "pattern": "hexagon",
+              "density": 33,
+              "thickness": 3
+            }
+          },
+          "roughness": 1,
+          "bump": 0.65,
+          "rig": "studio"
+        },
+        "motion": {
+          "entrance": "scroll",
+          "middle": "none",
+          "exit": "wind",
+          "entranceTime": 25,
+          "exitTime": 1,
+          "hold": 1.6,
+          "middleTime": 1.6,
+          "intensity": 0.8,
+          "middleIntensity": 1,
+          "stagger": 1,
+          "float": true,
+          "scroll": {
+            "direction": "left",
+            "effect": "tumble",
+            "topRotation": {
+              "x": 62,
+              "y": 0,
+              "z": 0
+            },
+            "frontRotation": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            }
+          },
+          "sand": {
+            "direction": "left",
+            "density": 89
+          }
+        },
+        "position": {
+          "x": -77,
+          "y": -6,
+          "rx": 5,
+          "ry": -5,
+          "rz": 0,
+          "scale": 817,
+          "tracking": 0.025,
+          "leading": 1.16,
+          "align": "center"
+        }
+      },
+      "width": 320
     }
   ],
   "edges": [
-    { "id": "edge-1", "source": "text-1", "target": "render-1", "targetHandle": "scene-01" },
-    { "id": "edge-2", "source": "render-1", "target": "video-1" },
-    { "id": "edge-3", "source": "background-1", "target": "render-1", "targetHandle": "background" }
+    {
+      "id": "a9c8c79a-deba-40dc-aeb9-85301d2cf2d9",
+      "source": "a6fd17e5-f207-4704-a3fd-244fe6e45183",
+      "target": "74311261-a90b-4b83-bb1f-1ea44815ebbb"
+    },
+    {
+      "id": "6ee09de6-40df-406b-afb2-bcfc37d74540",
+      "source": "c2aad7d7-c91d-494b-ba64-a95f2de3455e",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-02"
+    },
+    {
+      "id": "48a59ea9-240a-490c-a4ec-7204a1e6bb4b",
+      "source": "61170723-8be0-44c4-b249-fb6b14fee773",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-01"
+    },
+    {
+      "id": "016dda4a-96aa-40a7-b868-f85ed25f1dc1",
+      "source": "d42df166-5077-4b34-8a65-625c0fab3f10",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-03"
+    },
+    {
+      "id": "e9fecbc7-e01b-45dd-af9b-76e0ac78ee74",
+      "source": "background-1",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-05"
+    },
+    {
+      "id": "f893ba38-5c8b-41d7-8bd9-bedb4f5ba910",
+      "source": "a0018783-c23b-4366-a5b5-ba8776e5f31f",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-04"
+    },
+    {
+      "id": "cb798051-f0d3-46a9-bd3c-e205acd3a148",
+      "source": "c287e1e7-e991-43c0-9667-7f5ba8270d3e",
+      "target": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "targetHandle": "layer-07"
+    },
+    {
+      "id": "22911ba8-2dcd-4c7b-9c6b-52b1ad44f3cb",
+      "source": "47ac2844-2266-4198-bf31-c3adc3a64491",
+      "target": "a6fd17e5-f207-4704-a3fd-244fe6e45183",
+      "targetHandle": "scene-01"
+    }
   ]
 }

@@ -18,7 +18,7 @@ function initialLanguage() {
   } catch {
     // Storage is optional in private or embedded browsers.
   }
-  return 'hu';
+  return 'en';
 }
 
 let language = initialLanguage();
@@ -46,12 +46,16 @@ export function message(key, ...params) {
   return { key, params };
 }
 
+export function translationFor(source, code) {
+  const catalog = languageSettings[code].messages;
+  return catalog && Object.hasOwn(catalog, source) ? catalog[source] : source;
+}
+
 // Hungarian UI copy also serves as the default catalog. Keep identifiers and user content outside it.
 export function t(source, ...params) {
   if (source && typeof source === 'object') return t(source.key, ...source.params);
   if (typeof source !== 'string') return source;
-  const catalog = languageSettings[language].messages;
-  const template = catalog && Object.hasOwn(catalog, source) ? catalog[source] : source;
+  const template = translationFor(source, language);
   return params.length ? template.replace(/\{(\d+)\}/g, (_, index) => {
     const value = params[Number(index)];
     if (typeof value === 'function') return value();

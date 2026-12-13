@@ -83,18 +83,40 @@ export function imageEffectMoves(value) {
   return Boolean(effect && effect !== 'none');
 }
 
-function surface(width, height) {
+function surface(width, height, options) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  return canvas.getContext('2d');
+  return canvas.getContext('2d', options);
 }
 
-function paintPhoto(ctx, width, height, background, image, extraZoom = 1) {
+const imageTransparency = new WeakMap();
+
+export function hasImageTransparency(image) {
+  if (imageTransparency.has(image)) return imageTransparency.get(image);
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const block = Math.min(height, 128);
+  const ctx = surface(width, block, { willReadFrequently: true });
+  let transparent = false;
+  for (let top = 0; top < height && !transparent; top += block) {
+    const rows = Math.min(block, height - top);
+    ctx.clearRect(0, 0, width, rows);
+    ctx.drawImage(image, 0, top, width, rows, 0, 0, width, rows);
+    const { data } = ctx.getImageData(0, 0, width, rows);
+    for (let alpha = 3; alpha < data.length; alpha += 4) {
+      if (data[alpha] < 255) { transparent = true; break; }
+    }
+  }
+  imageTransparency.set(image, transparent);
+  return transparent;
+}
+
+function paintPhoto(ctx, width, height, background, image, useMatte, extraZoom = 1) {
   const { matte, fit, zoom, x, y, opacity } = background;
-  ctx.fillStyle = matte;
-  ctx.fillRect(0, 0, width, height);
-  if (!image) return;
+  if (useMatte) {
+    ctx.fillStyle = matte;
+    ctx.fillRect(0, 0, width, height);
+  }
   const ratios = [width / image.naturalWidth, height / image.naturalHeight];
   const scale = fit === 'contain' ? Math.min(...ratios) : Math.max(...ratios);
   const w = (fit === 'stretch' ? width : image.naturalWidth * scale) * zoom / 100 * extraZoom;
@@ -299,36 +321,54 @@ function prepareGlints(ctx, width, height, options) {
   };
 }
 
-export function prepareImageBackground(ctx, width, height, background, image) {
-  const { imageEffect } = background;
+export function prepareImageBackground(ctx, width, height, background, image, paintExtension) {
+  if (!image) return () => {};
+  const imageEffect = paintExtension ? undefined : background.imageEffect;
   const effect = imageEffect?.effect ?? 'none';
   const options = imageEffectOptions(imageEffect);
-  if (image && effect === 'zoom') return (time) => paintPhoto(ctx, width, height, background, image,
+  const preserveAlpha = Boolean(background.underlay) || hasImageTransparency(image);
+  if (effect === 'zoom') return (time) => paintPhoto(ctx, width, height, background, image, !preserveAlpha,
     1 + pulse(time / options.period) * options.depth / 100);
 
   const base = surface(width, height);
-  paintPhoto(base, width, height, background, image);
-  if (!image || effect === 'none') return () => ctx.drawImage(base.canvas, 0, 0);
-  if (effect === 'grid' && options.motion === 'still' && !options.blackout) {
+  paintPhoto(base, width, height, background, image, !preserveAlpha);
+  if (effect === 'none' && !paintExtension) return () => ctx.drawImage(base.canvas, 0, 0);
+  if (effect === 'wave') return (time) => wave(ctx, base.canvas, time / options.period % 1, options);
+  if (!preserveAlpha && effect === 'grid' && options.motion === 'still' && !options.blackout) {
     prepareImageGrid(base, width, height, options)(0);
     return () => ctx.drawImage(base.canvas, 0, 0);
   }
-  const prepared = effect === 'mono' || effect === 'focus' ? layer(base.canvas, effect === 'mono', options.blur) : null;
-  const drawGrid = effect === 'grid' ? prepareImageGrid(ctx, width, height, options, options.blackout && layer(base.canvas, true)) : null;
-  const drawGlints = effect === 'glints' ? prepareGlints(ctx, width, height, options) : null;
-  const overlay = {
-    light: (progress) => light(ctx, width, height, progress, options),
-    mono: (progress) => patternedLayer(ctx, prepared, progress, options, true),
+
+  const target = preserveAlpha ? surface(width, height) : ctx;
+  let colors = base.canvas;
+  if (preserveAlpha) {
+    // Work on opaque colors and apply the original alpha once, including soft edges and image opacity.
+    const colorLayer = surface(width, height);
+    const pixels = base.getImageData(0, 0, width, height);
+    for (let alpha = 3; alpha < pixels.data.length; alpha += 4) pixels.data[alpha] = 255;
+    colorLayer.putImageData(pixels, 0, 0);
+    colors = colorLayer.canvas;
+  }
+  const prepared = effect === 'mono' || effect === 'focus' ? layer(effect === 'mono' ? colors : base.canvas, effect === 'mono', options.blur) : null;
+  const drawGrid = effect === 'grid' ? prepareImageGrid(target, width, height, options, options.blackout && layer(colors, true)) : null;
+  const drawGlints = effect === 'glints' ? prepareGlints(target, width, height, options) : null;
+  const overlay = paintExtension ? (_, time) => paintExtension(target, time) : {
+    light: (progress) => light(target, width, height, progress, options),
+    mono: (progress) => patternedLayer(target, prepared, progress, options, true),
     grid: (_, time) => drawGrid(time),
-    focus: (progress) => patternedLayer(ctx, prepared, progress, options, false),
+    focus: (progress) => patternedLayer(target, prepared, progress, options, false),
     glints: (_, time) => drawGlints(time),
   }[effect];
   return (time) => {
-    const progress = (time / options.period) % 1;
-    if (effect === 'wave') { wave(ctx, base.canvas, progress, options); return; }
-    ctx.drawImage(base.canvas, 0, 0);
-    ctx.save();
-    overlay(progress, time);
-    ctx.restore();
+    target.drawImage(colors, 0, 0);
+    target.save();
+    overlay(time / (options.period ?? 1) % 1, time);
+    target.restore();
+    if (preserveAlpha) {
+      target.globalCompositeOperation = 'destination-in';
+      target.drawImage(base.canvas, 0, 0);
+      target.globalCompositeOperation = 'source-over';
+      ctx.drawImage(target.canvas, 0, 0);
+    }
   };
 }

@@ -7,7 +7,10 @@ import { LibraryImport } from './save-library-controls';
 import { useLibraryFolder } from './save-library';
 
 const dateOptions = { dateStyle: 'medium', timeStyle: 'short' };
-const entryTitle = (entry) => ['starter', 'bundled'].includes(entry.source) ? t(entry.title) : entry.title;
+function entryTitle(entry) {
+  if (entry.source === 'starter' || entry.source === 'bundled') return t(entry.title);
+  return (typeof entry.data?.name === 'string' && entry.data.name.trim()) || entry.title?.trim() || t('Mentett projekt');
+}
 
 export function BackupGallery({ onSelect, onImportFile, onClose }) {
   const dialog = useRef(null);
@@ -60,11 +63,20 @@ export function BackupGallery({ onSelect, onImportFile, onClose }) {
       <LibraryImport kinds={['project']} foldersOnly onRefresh={() => setRevision((value) => value + 1)} />
     </div>
     {error && <p className="backup-message" role="alert">{t(error)}</p>}
-    <div className="backup-grid" aria-busy={loading || opening}>
-      {visible.map((entry) => <button type="button" className="backup-card" key={entry.id} disabled={opening} onClick={() => select(entry)}>
-        {entry.preview ? <img src={entry.preview} alt="" loading="lazy" /> : <div className="library-thumbnail" aria-hidden="true"><LayoutTemplate size={32} /></div>}
-        <span><strong>{entryTitle(entry)}</strong><small>{entry.source === 'starter' ? t("Kezdőprojekt") : entry.source === 'bundled' ? t('Beépített sablonok') : formatDate(entry.at, dateOptions)}</small></span>
-      </button>)}
+    <div className="backup-grid backup-project-grid" aria-busy={loading || opening}>
+      {visible.map((entry) => {
+        const name = entryTitle(entry);
+        return <button type="button" className="backup-card backup-project-card" key={entry.id} disabled={opening} onClick={() => select(entry)}>
+          <span className="backup-project-preview" aria-hidden="true">
+            <LayoutTemplate size={32} />
+            {entry.preview && <img src={entry.preview} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
+          </span>
+          <span className="backup-project-info" title={name}>
+            <strong className="backup-project-name">{name}</strong>
+            <small>{entry.source === 'starter' ? t("Kezdőprojekt") : entry.source === 'bundled' ? t('Beépített sablonok') : formatDate(entry.at, dateOptions)}</small>
+          </span>
+        </button>;
+      })}
       {visible.length === 0 && <p className="backup-message">{loading ? t("Mentések betöltése…") : t("Nincs találat.")}</p>}
     </div>
   </dialog>, document.body);

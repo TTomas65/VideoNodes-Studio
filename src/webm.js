@@ -21,7 +21,8 @@ export async function muxWebmAudio(video, audio) {
   }
 }
 
-export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame }) {
+export async function encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame, signal }) {
+  signal?.throwIfAborted();
   // The libvpx build in ffmpeg.wasm fails on inter frames. Use LibAV.js's newer FFmpeg build for VP9.
   const engine = await openWebmEngine();
   const { width, height } = canvas;
@@ -33,6 +34,7 @@ export async function encodeWebm({ canvas, draw, frameCount, needsFrame, setting
   const context = canvas.getContext('2d');
 
   try {
+    signal?.throwIfAborted();
     const [, encoder, frame, packet] = await engine.ff_init_encoder('libvpx-vp9', {
       time_base: timeBase,
       ctx: { width, height, pix_fmt: yuv, bit_rate: 0, framerate_num: fps, framerate_den: 1, gop_size: fps * 2 },
@@ -46,9 +48,11 @@ export async function encodeWebm({ canvas, draw, frameCount, needsFrame, setting
 
     let sceneFrame;
     for (let index = 0; index < frameCount; index += 1) {
+      signal?.throwIfAborted();
       if (needsFrame(index)) {
         if (sceneFrame) await engine.av_frame_free_js(sceneFrame);
-        [sceneFrame] = await prepareFrame(() => {
+        [sceneFrame] = await prepareFrame(async () => {
+          if (draw.prepare) await draw.prepare(index / fps);
           draw(index / fps);
           const { data } = context.getImageData(0, 0, width, height);
           return engine.ff_filter_multi(source, sink, frame, [{

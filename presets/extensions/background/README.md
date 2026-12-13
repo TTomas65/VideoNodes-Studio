@@ -1,10 +1,10 @@
-# VideoNodes háttérbővítmények
+# VideoNodes Studio háttérbővítmények
 
-Egy bővítmény önálló, telepíthető JSON-fájl. A gyári példák ebben a könyvtárban találhatók. A formátum a Canvas 2D rajzolási műveleteit írja le adatként. A VideoNodes ezekből építi fel az egyedi vezérlőket és a képkockákat. Ugyanaz a leírás működik az előnézetben és a videóexportban. Mentéskor az alkalmazás a definíciót és a beállított értékeket is a projektbe vagy a háttérsablonba teszi.
+Egy bővítmény önálló, telepíthető JSON-fájl. A gyári példák ebben a könyvtárban találhatók. A formátum a Canvas 2D rajzolási műveleteit írja le adatként. A VideoNodes Studio ezekből építi fel az egyedi vezérlőket és a képkockákat. Ugyanaz a leírás működik az előnézetben és a videóexportban. Mentéskor az alkalmazás a definíciót és a beállított értékeket is a projektbe vagy a háttérsablonba teszi.
 
 A **Teendősorok** gyári minta a teendőlista hozzáadás, kipipálás és törlés műveleteit jeleníti meg ismétlődő animációban. [A minta alapjául szolgáló NashTech cikk](https://blog.nashtechglobal.com/building-interactive-web-applications-with-vanilla-javascript/)
 
-A VideoNodes-zal együtt kiadott bővítményeket az itt található `index.js` sorolja fel. A felhasználói JSON-fájlokat a Háttérszerkesztő **Mentések betöltése** paneljén lehet beolvasni.
+A VideoNodes Studio csomagjában kiadott bővítményeket az itt található `index.js` sorolja fel. A felhasználói JSON-fájlokat a Háttérszerkesztő **Mentések betöltése** paneljén lehet beolvasni.
 
 ## Fájlformátum
 
@@ -15,7 +15,7 @@ A `data` mező tartalma
 | Mező | Érték |
 | --- | --- |
 | `mode` | `gradient` színátmenet, `pattern` generált minta, `image` képre rajzolt effekt |
-| `engine` | `canvas-2d`, vagy a lenti beépített `light-streaks` |
+| `engine` | `canvas-2d`, vagy a lent ismertetett `light-streaks` és `halftone-shapes` |
 | `animated` | `true` esetén a `$time` a jelenet ideje másodpercben. Statikus bővítménynél nulla. |
 | `controls` | Legfeljebb 12 vezérlő egyedi `key`, olvasható `label` és `initial` értékkel |
 | `layers` | 1–12 réteg rajzolási sorrendben |
@@ -41,4 +41,8 @@ A színátmenet és a generált minta fekete vászonra rajzol. Képmódban a ré
 
 ## Áramló fénycsíkok
 
-Az `Atmeneti` mappából átvett generátor a fenti fájlkeretet és a VideoNodes beépített `light-streaks` rajzolóját használja. Ehhez a motorhoz `pattern` módban a `data.initial` objektum adhat kezdőértékeket a `src/light-streaks-settings.js` vezérlőihez. A módosított értékeket a háttérsablon és a projekt is menti. A `seed` rögzíti a sávok eloszlását, az animációt pedig a jelenet ideje vezérli. A rajzoló WebGL 2-t használ, ahol elérhető, és egy kisebb felbontású szoftveres képet készít a többi böngészőben.
+Az `Atmeneti` mappából átvett generátor a fenti fájlkeretet és a VideoNodes Studio beépített `light-streaks` rajzolóját használja. Ehhez a motorhoz `pattern` módban a `data.initial` objektum adhat kezdőértékeket a `src/light-streaks-settings.js` vezérlőihez. A módosított értékeket a háttérsablon és a projekt is menti. A `seed` rögzíti a sávok eloszlását, az animációt pedig a jelenet ideje vezérli. A rajzoló WebGL 2-t használ, ahol elérhető, és egy kisebb felbontású szoftveres képet készít a többi böngészőben.
+
+## Animált halftone formák
+
+A `halftone-shapes` beépített motor `pattern` módú JSON-fájlja a `src/halftone-settings.js` vezérlőinek kezdőértékeit fogadhatja a `data.initial` mezőben. A minta a jelenet idejéből számítja a képkockákat WebGL 2-vel vagy WebGL-lel. A kattintási hullámok az élő előnézetben játszhatók le. Az automatikus hullámok, illetve a rögzített és a keringő középpont hatása a videóexportban is megjelenik.

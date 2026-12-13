@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AudioLines, Pause, Play, Upload, X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { RangeInput } from './range-input';
 
 export default function AudioEditor({ data, limit, onUpload, onClose }) {
   const dialog = useRef(null);
+  const editorSize = useEditorSize();
   const input = useRef(null);
   const upload = useRef(null);
   const player = useRef(null);
@@ -58,11 +60,12 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
     });
   }
 
-  return createPortal(<dialog className="audio-editor-dialog" ref={dialog} aria-labelledby={title}
+  return createPortal(<dialog className="audio-editor-dialog" ref={dialog} aria-labelledby={title} data-editor-expanded={editorSize.expanded}
     onClose={() => { upload.current?.abort(); player.current.pause(); onClose(); }}
     onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="audio-editor-header">
-      <AudioLines size={20} /><h2 id={title}>{t("Hang szerkesztése")}</h2>
+      <AudioLines size={20} /><EditorHeading id={title}>{t("Hang szerkesztése")}</EditorHeading>
+      <EditorSizeButton size={editorSize} />
       <button type="button" className="icon-button" aria-label={t("Hangszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="audio-editor-body" aria-busy={loading}>

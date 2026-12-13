@@ -1,10 +1,11 @@
 import { formatNumber, t, useLanguage } from './i18n';
+import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, RotateCcw, Settings2, Shuffle, X } from 'lucide-react';
 import { Color, Seconds, Select } from './fields';
 import { Preview } from './preview';
-import { portIndex, renderSources, scenePort } from './project';
+import { defaults, editorComposition, label, portIndex, renderSources, scenePort } from './project';
 import { makeTimeline } from './timeline';
 import { PlaybackButtons, usePlayback } from './playback';
 import { RangeInput } from './range-input';
@@ -17,14 +18,27 @@ function previewClip(id, nodes, edges) {
   let single;
   for (const edge of edges) {
     if (edge.source !== id) continue;
+    const editor = nodes.find(({ id, type }) => id === edge.target && type === 'layerEditor');
+    if (editor) {
+      const composition = editorComposition(editor, nodes, edges);
+      const span = composition.layers.find((clip) => clip.kind === 'transition' && clip.port === edge.targetHandle);
+      if (span) {
+        const settings = defaults.render;
+        const timeline = makeTimeline([{ composition }], settings);
+        const start = Math.max(0, span.start - hold);
+        const end = Math.min(composition.duration, span.end + hold);
+        single ??= { timeline, settings, start, duration: end - start, label: t(label.layerEditor) };
+      }
+      continue;
+    }
     const port = portIndex(edge.targetHandle, 'transition');
     const render = nodes.find(({ id, type }) => id === edge.target && type === 'render');
     if (!render || port < 0) continue;
     const { inputs, background } = renderSources(render.id, nodes, edges);
     const settings = render.data;
     const timeline = makeTimeline(inputs, settings, background);
-    const index = timeline.scenes.findIndex((scene) => scene.text && scene.port === port);
-    const first = timeline.scenes[index] ?? timeline.scenes.find((scene) => scene.text && scene.port === port + 1);
+    const index = timeline.scenes.findIndex((scene) => (scene.text || scene.composition) && scene.port === port);
+    const first = timeline.scenes[index] ?? timeline.scenes.find((scene) => (scene.text || scene.composition) && scene.port === port + 1);
     if (!first) continue;
     const next = index >= 0 && first.transition ? timeline.scenes[index + 1] : null;
     const scenes = next ? [first, { ...next, transition: undefined }] : [first];
@@ -138,6 +152,7 @@ function TuningField({ field, value, onChange }) {
 
 function TransitionEditorDialog({ data, onApply, onClose }) {
   const dialog = useRef(null);
+  const editorSize = useEditorSize();
   const title = useId();
   const [draft, setDraft] = useState(() => ({ ...data, tuning: data.tuning ?? {} }));
   const { effect, tuning } = draft;
@@ -161,10 +176,11 @@ function TransitionEditorDialog({ data, onApply, onClose }) {
     });
   }
 
-  return createPortal(<dialog ref={dialog} className="gradient-dialog transition-editor" aria-labelledby={title}
+  return createPortal(<dialog ref={dialog} className="gradient-dialog transition-editor" aria-labelledby={title} data-editor-expanded={editorSize.expanded}
     onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="gradient-header">
-      <Shuffle size={19} /><h2 id={title}>{t("Átmenetek szerkesztése")}</h2>
+      <Shuffle size={19} /><EditorHeading id={title} beforeOpen={() => onApply(draft)}>{t("Átmenetek szerkesztése")}</EditorHeading>
+      <EditorSizeButton size={editorSize} />
       <button type="button" className="icon-button" aria-label={t("Átmenetszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="gradient-workspace transition-workspace">

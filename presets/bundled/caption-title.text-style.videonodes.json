@@ -6,6 +6,6 @@
   "title": "Hideg fényű főcím",
   "data": {
     "kind": "style",
-    "caption": { "text": "VideoNodes", "font": "Inter", "color": "#c5e1ff", "runs": [{ "start": 0, "end": 10, "weight": 800 }] }
+    "caption": { "text": "VideoNodes Studio", "font": "Inter", "color": "#c5e1ff", "runs": [{ "start": 0, "end": 17, "weight": 800 }] }
   }
 }

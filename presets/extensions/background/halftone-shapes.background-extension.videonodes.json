@@ -1,0 +1,12 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.halftone-shapes",
+  "title": "Animált halftone formák",
+  "data": {
+    "mode": "pattern",
+    "engine": "halftone-shapes",
+    "animated": true
+  }
+}

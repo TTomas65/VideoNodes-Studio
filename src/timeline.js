@@ -1,5 +1,6 @@
-import { captionSceneDuration, captionTiming } from './caption-motion.js';
+import { captionSceneDuration, captionTiming, phaseFor } from './caption-motion.js';
 import { makeAudioTracks } from './audio-timeline.js';
+import { compositionLayers, layerSound } from './layer-composition.js';
 export { defaultSceneSeconds } from './caption-motion.js';
 
 export const maxSceneSeconds = 540;
@@ -21,6 +22,28 @@ export function readTimelineEdits(value, count) {
   return Object.keys(edits).length ? edits : undefined;
 }
 
+function layerAudioClips(composition, origin, from, to, parent) {
+  if (!composition) return [];
+  const repeats = composition.motion?.options.repeats ?? 1;
+  return Array.from({ length: repeats }, (_, round) => {
+    const shift = round ? round * composition.motion.step * composition.layers.length : 0;
+    return composition.layers.flatMap((clip) => {
+      const port = round ? `${parent}:${clip.id}:${round}` : `${parent}:${clip.id}`;
+      const sourceStart = origin + clip.start + shift;
+      const start = Math.max(from, sourceStart);
+      const end = Math.min(to, origin + clip.end + shift);
+      if (end <= start) return [];
+      if (clip.composition) return layerAudioClips(clip.composition, sourceStart - clip.offset, start, end, port);
+      const data = layerSound(clip);
+      if (!data) return [];
+      const loopDuration = clip.loopDuration;
+      const offset = (clip.audioOffset ?? clip.offset) + start - sourceStart + (loopDuration ? shift : 0);
+      return [{ id: clip.id, port, data, offset: loopDuration ? offset % loopDuration : offset, duration: end - start,
+        start, end, ...(loopDuration && { loopDuration }) }];
+    });
+  }).flat();
+}
+
 export function makeTimeline(inputs, settings, background, audio = []) {
   const { fps } = settings;
   const scenes = [];
@@ -30,10 +53,10 @@ export function makeTimeline(inputs, settings, background, audio = []) {
   let incomingFrames = 0;
 
   function addScene(port, input) {
-    const { text, background: sceneBackground, transition } = input ?? {};
-    const contentLength = framesFor(durationFor(settings, port, text), fps);
+    const { text, composition, background: sceneBackground, transition } = input ?? {};
+    const contentLength = framesFor(composition?.duration ?? durationFor(settings, port, text), fps);
     const edit = settings.timelineEdits?.[port];
-    const hold = text && edit?.hold ? Math.round(edit.hold * fps) : 0;
+    const hold = (text || composition) && edit?.hold ? Math.round(edit.hold * fps) : 0;
     const length = contentLength + hold;
     const previous = scenes.at(-1);
     // Reserve a frame outside the overlap so adjacent transitions never cover three scenes at once.
@@ -53,7 +76,7 @@ export function makeTimeline(inputs, settings, background, audio = []) {
     const contentEnd = start + contentLength;
     const timing = text && captionTiming(text, contentLength / fps);
     const animationEnd = start + (timing ? framesFor(timing.entrance, fps) : 1);
-    scenes.push({ port, text, start, end: frameCount, contentEnd, animationEnd, timing,
+    scenes.push({ port, text, composition, start, end: frameCount, contentEnd, animationEnd, timing,
       background: sceneBackground ?? background, backgroundStart: sceneBackground ? start : 0 });
     incomingFrames = overlap;
     pendingTransition = transition;
@@ -61,15 +84,22 @@ export function makeTimeline(inputs, settings, background, audio = []) {
   }
 
   inputs.forEach((input, port) => {
-    if (input.text?.text.trim()) addScene(port, input);
+    if (input.text?.text.trim() || input.composition?.duration) addScene(port, input);
   });
   if (!scenes.length && background) addScene(0);
   const audioTracks = makeAudioTracks(audio, settings.audioEdits);
-  const audioClips = audioTracks.flatMap(({ clips }) => clips);
+  const compositionAudio = scenes.flatMap(({ port, start, composition }) => layerAudioClips(composition, start / fps, start / fps, Infinity, `layer:${port}`));
+  const audioClips = [...audioTracks.flatMap(({ clips }) => clips), ...compositionAudio];
   const audioEnd = audioClips.reduce((end, clip) => Math.max(end, clip.end), 0);
   if (audioEnd) frameCount = Math.max(frameCount, framesFor(audioEnd, fps));
   return { scenes, audio: audioClips, audioTracks, fps, frameCount, duration: frameCount / fps };
 }
+
+export const timelineBackgrounds = (timeline) => timeline.scenes.flatMap(({ background, composition }) =>
+  [background, ...compositionLayers(composition).map((clip) => clip.background)]);
+
+export const timelineCaptions = (timeline) => timeline.scenes.flatMap(({ text, composition }) =>
+  [text, ...compositionLayers(composition).filter(({ kind }) => kind === 'text').map(({ data }) => data)]);
 
 export function sceneAt(timeline, time) {
   const frame = Math.max(0, Math.min(timeline.frameCount - 1, Math.floor(time * timeline.fps + 1e-7)));
@@ -89,8 +119,35 @@ export function sceneTime(scene, fps, time) {
 
 export function captionFrameRanges(scene, fps) {
   const { start, end, contentEnd = end, animationEnd, timing, text } = scene;
+  const activeMiddle = timing?.middle && phaseFor(text, 'middle').effect !== 'still' ? timing.middle : 0;
+  if (timing?.sequence || timing?.stagger) {
+    const ranges = [];
+    const add = (from, to) => {
+      const first = start + Math.floor(from * fps + 1e-8);
+      const last = Math.min(contentEnd, start + framesFor(to, fps) + 1);
+      if (first < last) ranges.push({ start: first, end: last });
+    };
+    if (timing.sequence) {
+      for (let index = 0; index < timing.sequence.lines.length; index++) {
+        const offset = index * timing.sequence.span;
+        add(offset, offset + timing.entrance + activeMiddle);
+        if (timing.exit) add(offset + timing.exitStart, offset + timing.sequence.span);
+      }
+      const cleared = Math.min(contentEnd - 1, start + framesFor(timing.sequence.duration, fps));
+      ranges.push({ start: cleared, end: cleared + 1 });
+    } else {
+      for (let index = 0; index < timing.stagger.lines.length; index++) {
+        const offset = index * timing.stagger.step;
+        add(offset, offset + text.seconds);
+      }
+      if (activeMiddle) add(timing.entrance, timing.entrance + activeMiddle);
+      if (timing.exit) add(timing.exitStart, timing.duration);
+    }
+    if (contentEnd < end) ranges.push({ start: contentEnd, end: contentEnd + 1 });
+    return ranges;
+  }
   const ranges = [{ start, end: Math.min(contentEnd, animationEnd + (timing?.adaptive ? 1 : 0)) }];
-  if (timing?.middle && text.middle.effect !== 'still') ranges[0].end = Math.min(contentEnd, start + framesFor(timing.entrance + timing.middle, fps) + 1);
+  if (activeMiddle) ranges[0].end = Math.min(contentEnd, start + framesFor(timing.entrance + activeMiddle, fps) + 1);
   if (timing?.exit) ranges.push({ start: Math.min(contentEnd - 1, start + Math.floor(timing.exitStart * fps)), end: contentEnd });
   if (contentEnd < end) ranges.push({ start: contentEnd, end: contentEnd + 1 });
   return ranges;

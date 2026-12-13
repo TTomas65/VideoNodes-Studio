@@ -1,37 +1,40 @@
-import { countLabel, formatDate, formatNumber, languages, locale, message, setLanguage, t, useLanguage } from './i18n';
+import { countLabel, formatDate, formatNumber, languages, locale, localizedError, message, setLanguage, t, useLanguage } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
-import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Save, Search, Settings, Settings2, Terminal, Trash2, X } from 'lucide-react';
+import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
+import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Save, Search, Settings, Settings2, Terminal, Trash2, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '@xyflow/react/dist/style.css';
 import './styles.css';
-import brandIcon from '../ikons/ikon02.png';
+import brandIcon from '../ikons/Logo3D.png';
 import { descriptions, edgeTypes, GraphContext, NodeIcon, nodeTypes } from './nodes';
-import { canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, label, makeExample, makeNode, maxProjectMediaData, minCardWidths, portIndex, projectMediaSize, readProject, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
-import { captionPhases, phaseFor } from './caption-motion';
+import { backgroundImagePort, canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, isCompositionCard, label, localizeDefaultCaption, makeExample, makeNode, maxProjectMediaData, minCardWidths, portIndex, projectMediaSize, readProject, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
+import { captionEffects, captionPhases, phaseFor } from './caption-motion';
 import { usableBackground } from './background';
 import { getInitialProject, saveProject } from './project-storage';
 import { captureWorkspace } from './backups';
 import { BackupGallery } from './backup-gallery';
 import { SaveLibrarySettings } from './save-library-controls';
+import { AiConnectionSettings, AiWorkspaceStatus } from './ai-connection-settings';
 import { readProjectFile, requestSaveFolder } from './save-library';
-import { makeTimeline, renderSceneProgress } from './timeline';
+import { makeTimeline, renderSceneProgress, timelineBackgrounds } from './timeline';
 import { transitionEffects } from './transitions';
-import { arrangeCards, canvasDot, canvasGrid, cardHeights } from './graph-layout';
+import { arrangeCards, canvasDot, canvasGrid, cardArrangements, cardHeights } from './graph-layout';
 import { CardGroupDialog, CardGroupOverlay } from './card-group-overlay';
 import { defaultGroupColor, defaultGroupOpacity, nextGroupName, withoutGroupMembers } from './card-groups';
 import { Select } from './fields';
 import { backgroundCapabilityIssue, renderCapabilityIssue } from './browser-capabilities';
 import { SystemDiagnostics, useBrowserCapabilities } from './system-diagnostics';
+import { EditorNavigationContext } from './editor-navigation';
 
 const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Budapest' };
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
 const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUUID(), at: new Date(), message, kind, area });
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
-const version = '0.30';
+const appName = 'VideoNodes Studio';
+const version = '0.40 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -49,6 +52,7 @@ function saveFile(url, filename) {
 function IconButton({ icon: Icon, title, size = 16, className = '', ...props }) {
   return <button type="button" className={className ? `icon-button ${className}` : 'icon-button'} aria-label={title} title={title} {...props}><Icon size={size} /></button>;
 }
+const arrangementModes = Object.keys(cardArrangements);
 
 function App({ project }) {
   const language = useLanguage();
@@ -62,6 +66,7 @@ function App({ project }) {
   const [name, setName] = useState(project.name);
   const [dirty, setDirty] = useState(!project.saved);
   const [wireStyle, setWireStyle] = useState(project.wireStyle);
+  const [arrangement, setArrangement] = useState(0);
   const [sidebar, setSidebar] = useState(() => !matchMedia('(max-width: 760px)').matches);
   const [inspector, setInspector] = useState(() => !matchMedia('(max-width: 1100px)').matches);
   const [consoleOpen, setConsoleOpen] = useState(true);
@@ -84,8 +89,22 @@ function App({ project }) {
   const [toast, setToast] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
-  const [editorNodeId, setEditorNodeId] = useState(null);
+  const [editor, setEditor] = useState(null);
+  const editorNodeId = editor?.id ?? null;
+  const setEditorNodeId = (id) => setEditor(id ? { id } : null);
+  const editorDestinations = editorNodeId ? [...new Set([editor.returnTo,
+    ...edges.filter(({ source }) => source === editorNodeId).map(({ target }) => target)])].flatMap((id) => {
+    const node = nodes.find((item) => item.id === id);
+    return node && (node.type === 'render' || isCompositionCard(node.type)) ? [{ id, name: t(label[node.type]) }] : [];
+  }) : [];
   const flow = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+  const fitAtStartup = useRef(!project.viewport);
+  useEffect(() => {
+    if (!fitAtStartup.current || !nodesInitialized || !flow.viewportInitialized) return;
+    fitAtStartup.current = false;
+    void flow.fitView(project.saved ? { padding: 0.12, maxZoom: 1 } : starterFit);
+  }, [flow, nodesInitialized, project.saved]);
   const canvas = useRef(null);
   const searchInput = useRef(null);
   const viewButton = useRef(null);
@@ -103,7 +122,7 @@ function App({ project }) {
   const overallProgress = rendering?.progress ?? (result ? 100 : undefined);
   const availableRenderer = nodes.find((node) => node.type === 'render' && edges.some(({ target }) => target === node.id));
   const renderFormat = formats[(selected?.type === 'render' ? selected.data.format : result?.format ?? availableRenderer?.data.format) ?? defaults.render.format];
-  const searchResults = nodes.filter((node) => `${t(label[node.type])} ${node.data.text ?? ''}`.toLocaleLowerCase(locale()).includes(query.toLocaleLowerCase(locale()).trim()));
+  const searchResults = nodes.filter((node) => `${t(label[node.type])} ${node.data.text ?? node.data.prompt ?? ''}`.toLocaleLowerCase(locale()).includes(query.toLocaleLowerCase(locale()).trim()));
   const shownLogs = consoleTab === 'render' ? logs.filter((entry) => entry.area === 'FFmpeg') : logs;
   const allPanelsOpen = sidebar && inspector && consoleVisible && consoleOpen;
   const showSidebar = fullView ? temporaryPanel === 'sidebar' : sidebar;
@@ -136,8 +155,12 @@ function App({ project }) {
   useEffect(() => {
     document.documentElement.lang = language;
     document.querySelector('meta[name="description"]')?.setAttribute('content',
-      t('Szerkessz és renderelj animált prezentációs videókat a VideoNodes vizuális munkaterén.'));
-  }, [language]);
+      t('Szerkessz és renderelj animált prezentációs videókat a VideoNodes Studio vizuális munkaterén.'));
+    setNodes((previous) => {
+      const next = previous.map(localizeDefaultCaption);
+      return next.some((node, index) => node !== previous[index]) ? next : previous;
+    });
+  }, [language, setNodes]);
 
   useEffect(() => {
     if (!toast) return;
@@ -237,13 +260,15 @@ function App({ project }) {
   }
 
   function arrangeWorkspace() {
-    const arranged = arrangeCards(nodes, edges, groups);
+    const mode = arrangementModes[arrangement];
+    const arranged = arrangeCards(nodes, edges, groups, mode);
     if (arranged !== nodes) {
       setNodes(arranged);
       setDirty(true);
-      announce(groups.length ? "A csoportok és a kártyák elrendezve." : "A kártyák a pontrácshoz igazítva.", 'success');
     }
-    flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 });
+    setArrangement((arrangement + 1) % arrangementModes.length);
+    announce(message('Kártyaelrendezés · {0}', message(cardArrangements[mode])), 'success');
+    requestAnimationFrame(() => flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 }));
   }
 
   function toggleWireStyle() {
@@ -290,8 +315,14 @@ function App({ project }) {
   function updateNode(id, key, value) {
     const existing = current.current.nodes.find((node) => node.id === id);
     if (!existing || existing.data[key] === value) return;
+    if (key === 'mode') removeBackgroundImageInput(existing, value);
     setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, [key]: value } } : node));
     setDirty(true);
+  }
+
+  function removeBackgroundImageInput(node, mode) {
+    if (node.type !== 'background' || node.data.mode !== 'image' || mode === 'image') return;
+    setEdges((old) => old.filter((edge) => edge.target !== node.id || edge.targetHandle !== backgroundImagePort));
   }
 
   function updateImage(id, image, settings) {
@@ -339,9 +370,14 @@ function App({ project }) {
         audioSlots: Array(Math.max(audio, data.audioSlots.length)).fill(null),
       };
     }
-    if (projectMediaSize([next]) + projectMediaSize(graph.nodes, id) > maxProjectMediaData) {
-      throw new Error('A projekt médiafájljai túllépik a méretkorlátot.');
+    if (node.type === 'mediaMotion') {
+      const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count, data.ports);
+      next.data = { ...data, ports };
     }
+    if (projectMediaSize([next]) + projectMediaSize(graph.nodes, id) > maxProjectMediaData) {
+      throw localizedError('A projekt médiafájljai túllépik a méretkorlátot.');
+    }
+    removeBackgroundImageInput(node, next.data.mode);
     setNodes((items) => items.map((item) => item.id === id ? { ...item, data: next.data, width: next.width } : item));
     setDirty(true);
   }
@@ -404,15 +440,15 @@ function App({ project }) {
     searchInput.current?.blur();
   }
 
-  function openSourceEditor(id) {
+  function openSourceEditor(id, returnTo) {
     const node = current.current.nodes.find((item) => item.id === id);
     if (!node) return;
     selectNode(node);
-    setEditorNodeId(id);
+    setEditor({ id, returnTo });
   }
 
   function closeNodeEditor(id) {
-    setEditorNodeId((current) => current === id ? null : current);
+    setEditor((current) => current?.id === id ? null : current);
   }
 
   function exportProject() {
@@ -423,7 +459,7 @@ function App({ project }) {
   }
 
   function loadProject(next, fitOptions) {
-    setNodes(next.nodes.map((node, index) => ({ ...node, selected: index === 0 })));
+    setNodes(next.nodes.map((node, index) => ({ ...localizeDefaultCaption(node), selected: index === 0 })));
     setEdges(next.edges);
     setGroups(next.groups);
     setGroupMode(false);
@@ -487,10 +523,11 @@ function App({ project }) {
     const missing = timeline.scenes.find(({ background }) => background && !usableBackground(background));
     const problem = !renderer || (!timeline.frameCount && empty === -1) ? "Köss szöveg-, háttér- vagy hangkártyát az FFmpeg renderkártyához."
       : empty !== -1 && (timeline.scenes.some(({ text }) => text) || !background) ? message('A {0} bemenetre kötött kártya szövege üres.', scenePort(empty).labelMessage)
+      : missing?.background.imageSource === 'ai' ? "Generálj vagy válassz képet a bekötött AI-kártyán."
       : missing && inputs[missing.port].background ? message('Tölts fel egy képet a {0} saját Háttér kártyájára.', scenePort(missing.port).labelMessage)
       : missing ? "Tölts fel egy képet a renderkártyához csatlakoztatott Háttér kártyára." : '';
     const compatibility = renderer && (renderCapabilityIssue(settings, capabilities, timeline.audio.some(({ start, end }) => end > start))
-      ?? timeline.scenes.map(({ background }) => backgroundCapabilityIssue(background, capabilities)).find((issue) => issue?.blocking));
+      ?? timelineBackgrounds(timeline).map((background) => backgroundCapabilityIssue(background, capabilities)).find((issue) => issue?.blocking));
     const warning = problem || compatibility?.notice;
     if (warning) { announce(warning, 'error', 'FFmpeg'); setToast(warning); return; }
     busy.current = true;
@@ -501,7 +538,7 @@ function App({ project }) {
       setRendering({ id, progress, phase, signals, scenes: renderSceneProgress(timeline, prepared, encoded) });
     }
     report({ progress: 0, phase: 'FFmpeg betöltése' });
-    announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps · CRF {4}', container, codec, settings.resolution.replace('x', ' × '), settings.fps, settings.crf), 'info', 'FFmpeg');
+    announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps', container, codec, settings.resolution.replace('x', ' × '), settings.fps), 'info', 'FFmpeg');
     try {
       const { renderVideo } = await import('./render');
       const { blob, stats } = await renderVideo(timeline, settings, report);
@@ -532,32 +569,44 @@ function App({ project }) {
 
   const download = (output) => saveFile(output.url, output.name);
   const startRender = () => runRender(selected?.type === 'render' ? selected.id : undefined);
+  const repositoryLabel = t('GitHub-repozitórium megnyitása új lapon');
   return <div className={`studio${fullView ? ' is-full-view' : ''}`}>
     <header className={`topbar${fullView ? ' compact-topbar' : ''}`}>
       {fullView ? <div className="compact-brand">
-        <strong className="brand-name">VideoNodes</strong><span aria-label={t("Verzió {0}", version)}>{version}</span>
+        <strong className="brand-name">{appName}</strong><span aria-label={t("Verzió {0}", version)}>{version}</span>
       </div> : <div className="brand">
         <img className="brand-mark" src={brandIcon} width={58} height={58} alt="" />
         <div>
-          <strong className="brand-name">VideoNodes</strong>
-          <div className="brand-details"><span>{t("Videó prezentáció készítő műhely")}</span><b>{t("Verzió:")} {version}</b></div>
+          <strong className="brand-name">{appName}</strong>
+          <div className="brand-details"><span>{t("Csomópontalapú videó- és mozgógrafikai stúdió")}</span><b>{t("Verzió:")} {version}</b></div>
         </div>
       </div>}
-      <div className="header-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSearching(false); }}>
-        <Search size={16} /><input ref={searchInput} tabIndex={fullView ? -1 : undefined} aria-label={t("Kártyák keresése")} placeholder={t("Keresés a vásznon…")} value={query} onFocus={() => setSearching(true)} onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); searchInput.current.blur(); } if (event.key === 'Enter' && searchResults[0]) selectNode(searchResults[0]); }} /><kbd>Ctrl K</kbd>
-        {searching && <div className="search-results">{searchResults.length ? searchResults.map((node) => <button type="button" key={node.id} onClick={() => selectNode(node)}><NodeIcon type={node.type} /><span>{t(label[node.type])}{node.type === 'text' && <small>{node.data.text.split('\n')[0]}</small>}</span><ChevronRight size={15} /></button>) : <p>{t("Nincs találat.")}</p>}</div>}
+      <div className="header-search-group">
+        {!fullView && <a className="icon-button header-repository" href="https://github.com/TTomas65/VideoNodes-Studio"
+          target="_blank" rel="noopener noreferrer" aria-label={repositoryLabel} title={repositoryLabel}>
+          <Github size={17} aria-hidden="true" />
+        </a>}
+        <div className="header-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSearching(false); }}>
+          <Search size={16} /><input ref={searchInput} tabIndex={fullView ? -1 : undefined} aria-label={t("Kártyák keresése")} placeholder={t("Keresés a vásznon…")} value={query} onFocus={() => setSearching(true)} onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); searchInput.current.blur(); } if (event.key === 'Enter' && searchResults[0]) selectNode(searchResults[0]); }} /><kbd>Ctrl K</kbd>
+          {searching && <div className="search-results">{searchResults.length ? searchResults.map((node) => <button type="button" key={node.id} onClick={() => selectNode(node)}><NodeIcon type={node.type} /><span>{t(label[node.type])}{node.type === 'text' && <small>{node.data.text.split('\n')[0]}</small>}</span><ChevronRight size={15} /></button>) : <p>{t("Nincs találat.")}</p>}</div>}
+        </div>
       </div>
+      {fullView && <AiWorkspaceStatus />}
       {fullView ? <div className="compact-actions" role="group" aria-label={t("Teljes nézet eszközei")}>
         <IconButton icon={PanelLeft} title={t("Kártyatár")} aria-pressed={showSidebar} onClick={() => toggleTemporaryPanel('sidebar')} />
         <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={showInspector} onClick={() => toggleTemporaryPanel('inspector')} />
         <IconButton icon={Terminal} title={t("Konzol")} aria-pressed={showConsole} onClick={() => toggleTemporaryPanel('console')} />
         <IconButton icon={Search} title={t("Keresés a vásznon")} onClick={() => searchInput.current.focus()} />
+        <IconButton icon={FolderOpen} title={t("Betöltés")} aria-haspopup="dialog" onClick={() => setGalleryOpen(true)} />
         <IconButton icon={Save} title={isSaving ? t("Mentés folyamatban") : t("Mentés")} disabled={isSaving} onClick={save} />
         <IconButton icon={rendering ? Activity : Play} className="compact-render" title={rendering ? t("Renderelés · {0}%", Math.round(rendering.progress)) : t("Renderelés")} disabled={Boolean(rendering)} onClick={startRender} />
         <IconButton icon={Minimize2} title={t("Vissza az alapnézetbe")} ref={viewButton} onClick={() => changeView(false)} />
       </div> : <div className="top-actions">
         <IconButton icon={Settings2} title={t("Tulajdonságok megjelenítése")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
+        <button type="button" className="button load-button" aria-label={t("Betöltés")} aria-haspopup="dialog" onClick={() => setGalleryOpen(true)}>
+          <FolderOpen size={15} /><span>{t("Betöltés")}</span>
+        </button>
         <button type="button" className="button save-button" disabled={isSaving} aria-label={t("Mentés")} onClick={save}><Save size={15} /><span>{isSaving ? t("Mentés…") : t("Mentés")}</span></button>
         <button type="button" className="button primary" disabled={Boolean(rendering)} onClick={startRender}>
           <Play size={14} fill="currentColor" /><span>{rendering ? `${Math.round(rendering.progress)}%` : t("Renderelés")}</span>
@@ -585,21 +634,25 @@ function App({ project }) {
       <main className="editor" aria-label={t("Videófolyamat szerkesztője")}>
         {!fullView && <div className="editor-bar">
           <div className="editor-title">{!sidebar && <IconButton icon={PanelLeft} title={t("Oldalsáv megjelenítése")} onClick={() => setSidebar(true)} />}<span className="editor-icon"><Layers3 size={15} /></span><h1>{t("Folyamat")}</h1><span className="editor-breadcrumb"><ChevronRight size={14} />{name || project.name}</span></div>
-          <div className="editor-view-actions">
-            <button type="button" className="button" ref={viewButton} onClick={() => changeView(true)}><Maximize2 size={14} /> {t("Teljes nézet")}</button>
-            <button type="button" className="button" aria-pressed={allPanelsOpen} onClick={togglePanels}><PanelsTopLeft size={14} /> {t("Bővített nézetek")}</button>
-            <button type="button" className="button sample-button" aria-label={t("Mintaprojekt megnyitása")} title={t("Mintaprojekt megnyitása")} disabled={Boolean(rendering)} onClick={openExample}><LayoutTemplate size={14} /> {t("Minta")}</button>
+          <AiWorkspaceStatus />
+          <div className="editor-bar-actions">
+            <div className="editor-view-actions">
+              <button type="button" className="button" ref={viewButton} onClick={() => changeView(true)}><Maximize2 size={14} /> {t("Teljes nézet")}</button>
+              <button type="button" className="button" aria-pressed={allPanelsOpen} onClick={togglePanels}><PanelsTopLeft size={14} /> {t("Bővített nézetek")}</button>
+              <button type="button" className="button sample-button" aria-label={t("Mintaprojekt megnyitása")} title={t("Mintaprojekt megnyitása")} disabled={Boolean(rendering)} onClick={openExample}><LayoutTemplate size={14} /> {t("Minta")}</button>
+            </div>
+            <span className="graph-count">{countLabel(nodes.length, '{0} kártya', '{0} kártya (többes)')} <span>·</span> {countLabel(edges.length, '{0} kapcsolat', '{0} kapcsolat (többes)')}</span>
+            <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
           </div>
-          <span className="graph-count">{countLabel(nodes.length, '{0} kártya', '{0} kártya (többes)')} <span>·</span> {countLabel(edges.length, '{0} kapcsolat', '{0} kapcsolat (többes)')}</span>
-          <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
         </div>}
 
         <div className="flow-canvas" ref={canvas} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/present-fflow')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
+          <EditorNavigationContext.Provider value={{ destinations: editorDestinations, open: openSourceEditor }}>
           <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
             editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, applyCardTemplate }}>
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
-              fitView={!project.viewport} fitViewOptions={project.saved ? { padding: 0.12, maxZoom: 1 } : starterFit} defaultViewport={project.viewport}
+              defaultViewport={project.viewport}
               minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false} deleteKeyCode={menuGroup ? null : ['Backspace', 'Delete']}
               zoomOnDoubleClick={false} onMove={(_, viewport) => setZoom(viewport.zoom)} onInit={(instance) => setZoom(instance.getZoom())}
               selectionOnDrag={groupMode} selectionMode={groupMode ? SelectionMode.Partial : SelectionMode.Full} panOnDrag={!groupMode}
@@ -624,6 +677,7 @@ function App({ project }) {
               {nodes.length > 0 && <MiniMap position="bottom-right" ariaLabel={t("Vászon térképe")} nodeColor={(node) => node.type === 'video' ? '#829cc2' : '#929aa4'} nodeBorderRadius={6} maskColor="rgba(18,20,23,.53)" pannable zoomable />}
             </ReactFlow>
           </GraphContext.Provider>
+          </EditorNavigationContext.Provider>
           {nodes.length === 0 && <div className="empty-graph"><Layers3 size={23} /><strong>{t("A vászon üres")}</strong><span>{t("Adj hozzá egy kártyát a kártyatárból.")}</span><button className="button" type="button" onClick={() => addNode('text')}><Plus size={15} /> {t("Szövegkártya")}</button></div>}
           <div className="viewport-controls">
             <IconButton icon={Minus} title={t("Kicsinyítés")} onClick={() => flow.zoomOut({ duration: 160 })} />
@@ -631,7 +685,9 @@ function App({ project }) {
             <IconButton icon={Plus} title={t("Nagyítás")} onClick={() => flow.zoomIn({ duration: 160 })} />
             <IconButton icon={Focus} className="fit-canvas" title={t("Minden kártya a nézetbe")} onClick={() => flow.fitView({ padding: 0.13, maxZoom: 1, duration: 260 })} />
             <div className="canvas-arrangement" role="group" aria-label={t("Vászon rendezése")}>
-              <IconButton icon={AlignHorizontalDistributeCenter} title={t("Kártyák automatikus elrendezése")} disabled={!nodes.length} onClick={arrangeWorkspace} />
+              <IconButton icon={AlignHorizontalDistributeCenter} aria-label={t('Kártyák automatikus elrendezése')}
+                title={t('Következő elrendezés · {0}', t(cardArrangements[arrangementModes[arrangement]]))}
+                disabled={!nodes.length} onClick={arrangeWorkspace} />
               <IconButton icon={CornerDownRight} title={t("Derékszögű összekötések")} aria-pressed={wireStyle === 'orthogonal'} onClick={toggleWireStyle} />
               <IconButton icon={Group} title={t("Kártyák csoportosítása")} disabled={nodes.length < 2} aria-pressed={groupMode} onClick={toggleGroupSelection} />
             </div>
@@ -665,15 +721,16 @@ function App({ project }) {
           <div className="detail-row"><span>{t("Állapot")}</span><span><span className={`status-dot ${dirty ? 'dirty' : ''}`} />{dirty ? t("Mentésre vár") : t("Mentve")}</span></div>
         </div></details>
         <details open><summary><Settings size={15} /> {t('Rendszerbeállítások')} <ChevronDown size={14} /></summary><div className="detail-body">
-          <label className="field">{t('Nyelv')}<Select value={language} onChange={(event) => setLanguage(event.target.value)}>
+          <label className="field">{t('Nyelv')}<Select aria-label={t('Nyelv')} value={language} onChange={(event) => setLanguage(event.target.value)}>
             {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
           </Select></label>
           <SaveLibrarySettings />
+          <AiConnectionSettings />
         </div></details>
         <details><summary><Layers3 size={15} /> {t("Kijelölés")} <ChevronDown size={14} /></summary><div className="detail-body">
           {selected ? <><div className="selected-node"><NodeIcon type={selected.type} /><strong>{t(label[selected.type])}</strong></div>
-            {selected.type === 'text' && Object.entries(captionPhases).map(([phase, { label, effects }]) =>
-              <div className="detail-row" key={phase}><span>{t(label)}</span><span>{t(effects[phaseFor(selected.data, phase).effect])}</span></div>)}
+            {selected.type === 'text' && Object.entries(captionPhases).map(([phase, { label }]) =>
+              <div className="detail-row" key={phase}><span>{t(label)}</span><span>{t(captionEffects(phase, selected.data.extensions)[phaseFor(selected.data, phase).effect])}</span></div>)}
             {selected.type === 'transition' && <div className="detail-row"><span>{t("Váltási effekt")}</span><span>{t(transitionEffects[selected.data.effect])}</span></div>}
             {selected.type === 'render' && <div className="detail-row"><span>{t("Felbontás")}</span><span>{t(resolutions[selected.data.resolution].label)}</span></div>}
             <button className="detail-delete" type="button" onClick={() => deleteNode(selected.id)}><Trash2 size={14} /> {t("Kártya törlése")}</button></>
@@ -707,4 +764,7 @@ function App({ project }) {
 }
 
 const root = createRoot(document.getElementById('root'));
-getInitialProject().then((project) => root.render(<ReactFlowProvider><App project={project} /></ReactFlowProvider>));
+getInitialProject().then((project) => {
+  const initial = { ...project, nodes: project.nodes.map(localizeDefaultCaption) };
+  root.render(<ReactFlowProvider><App project={initial} /></ReactFlowProvider>);
+});

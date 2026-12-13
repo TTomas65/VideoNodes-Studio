@@ -1,9 +1,18 @@
 import { hexColor, range } from './background';
 import { readCaptionFont } from './caption-fonts';
+import { surfaces3D } from './text3d-surfaces';
 
 export const maxCaptionLength = 20000;
 export const captionSize = { min: 20, max: 320, default: 171 };
 export const captionWeight = 650;
+export const captionSpacing = {
+  tracking: { min: -40, max: 120, step: 2 },
+  lineSpacing: { min: -120, max: 240, step: 4 },
+};
+export function readCaptionSpacing(value, property) {
+  const { min, max } = captionSpacing[property];
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : 0;
+}
 export const basePlacement = { anchor: 'center', x: 0, y: 0, rotation: 0 };
 export const offsetLimit = 40;
 export const rotationLimit = 380;
@@ -17,8 +26,15 @@ export function readCaptionAlignments(value, lineCount) {
   return Object.fromEntries(Object.entries(value).filter(([index, align]) =>
     /^(0|[1-9]\d*)$/.test(index) && Number(index) < lineCount && readAlignment(align)));
 }
+export function readCaptionLineSpacing(value, lineCount) {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([index, spacing]) => {
+    const offset = readCaptionSpacing(spacing, 'lineSpacing');
+    return /^(0|[1-9]\d*)$/.test(index) && Number(index) < lineCount && offset ? [[index, offset]] : [];
+  }));
+}
 
-export function rebaseCaptionAlignments(previous, next, alignments) {
+export function rebaseCaptionLines(previous, next, alignments) {
   if (!alignments || previous === next) return alignments;
   const before = previous.split('\n');
   const after = next.split('\n');
@@ -36,6 +52,7 @@ export function rebaseCaptionAlignments(previous, next, alignments) {
     return align ? [[index, align]] : [];
   }));
 }
+export const rebaseCaptionAlignments = rebaseCaptionLines;
 
 export const captionAnchors = {
   'top-left': { label: 'Bal felső', align: -1, vertical: -1 },
@@ -52,7 +69,7 @@ export const captionAnchors = {
 const segmenter = new Intl.Segmenter('hu', { granularity: 'grapheme' });
 export const graphemeSegments = (text) => segmenter.segment(text);
 
-export function readRunStyle(value) {
+export function readRunStyle(value, allowMaterial = true) {
   const style = {};
   if (!value || typeof value !== 'object') return style;
   const font = readCaptionFont(value.font);
@@ -63,14 +80,17 @@ export function readRunStyle(value) {
   if (Number.isFinite(value.weight)) style.weight = Math.round(range(value.weight, 400, 900, captionWeight));
   if (value.italic === true) style.italic = true;
   if (value.uppercase === true) style.uppercase = true;
+  const tracking = readCaptionSpacing(value.tracking, 'tracking');
+  if (tracking) style.tracking = tracking;
+  if (allowMaterial && typeof value.material === 'string' && Object.hasOwn(surfaces3D, value.material)) style.material = value.material;
   return style;
 }
 
 function sameStyle(first, second) {
-  return ['font', 'color', 'size', 'weight', 'italic', 'uppercase'].every((key) => first[key] === second[key]);
+  return ['font', 'color', 'size', 'weight', 'italic', 'uppercase', 'tracking', 'material'].every((key) => first[key] === second[key]);
 }
 
-export function readTextRuns(value, length) {
+export function readTextRuns(value, length, allowMaterial = true) {
   if (!Array.isArray(value) || !length) return [];
   const runs = [];
   const candidates = value.slice(0, maxCaptionLength * 2)
@@ -80,7 +100,7 @@ export function readTextRuns(value, length) {
     const previous = runs.at(-1);
     const start = Math.max(0, item.start, previous?.end ?? 0);
     const end = Math.min(length, item.end);
-    const style = readRunStyle(item);
+    const style = readRunStyle(item, allowMaterial);
     if (start >= end || !Object.keys(style).length) continue;
     if (previous?.end === start && sameStyle(previous, style)) previous.end = end;
     else runs.push({ start, end, ...style });

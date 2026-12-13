@@ -1,4 +1,5 @@
 import { hexColor, range } from './background';
+import { drawTileFlip } from './tile-flip-transition';
 
 export const transitionEffects = {
   dissolve: 'Áttűnés',
@@ -10,6 +11,7 @@ export const transitionEffects = {
   iris: 'Körkörös nyitás',
   zoom: 'Nagyításos váltás',
   dip: 'Elsötétítés',
+  tileFlip: 'Rácsos kártyafordítás',
 };
 export const maxTransitionSeconds = 5;
 
@@ -32,6 +34,15 @@ export const transitionFields = {
     { key: 'centerY', label: 'Középpont függőlegesen', min: 0, max: 100, value: 50, unit: '%' }],
   zoom: [{ key: 'strength', label: 'Nagyítás mértéke', min: 20, max: 160, value: 85, unit: '%' }],
   dip: [{ key: 'color', label: 'Köztes szín', value: '#000000', color: true }],
+  tileFlip: [
+    { key: 'variant', label: 'Fordulási változat', value: 'radial', choices: { radial: 'Sugárirányú hullám', columns: 'Oszlopfordítás' } },
+    { key: 'direction', label: 'Kártyahullám iránya', value: 'right', choices: { right: 'Balról jobbra', left: 'Jobbról balra' } },
+    { key: 'columns', label: 'Oszlopok száma', min: 3, max: 16, value: 10 },
+    { key: 'rows', label: 'Sorok száma', min: 2, max: 12, value: 6 },
+    { key: 'gridWidth', label: 'Rácsvonal vastagsága', min: 1, max: 8, value: 3, unit: ' px' },
+    { key: 'gridTime', label: 'Rácsfázisok hossza', min: 8, max: 30, value: 18, unit: '%' },
+    { key: 'flipTime', label: 'Kártyafordulás hossza', min: 15, max: 55, value: 30, unit: '%' },
+  ],
 };
 
 const optionDefaults = Object.fromEntries(Object.entries(transitionFields).map(([effect, fields]) =>
@@ -97,7 +108,7 @@ function drawPage(ctx, image, width, height, progress, settings) {
 
 const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
-export function drawTransition(ctx, effect, outgoing, incoming, progress, options) {
+export function drawTransition(ctx, effect, outgoing, incoming, progress, options, transparent = false) {
   const { width, height } = outgoing;
   const amount = Math.max(0, Math.min(1, progress));
   if (amount === 0 || amount === 1) {
@@ -110,6 +121,9 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
       : amount * amount * (3 - 2 * amount);
   ctx.save();
   switch (effect) {
+    case 'tileFlip':
+      drawTileFlip(ctx, outgoing, incoming, eased, settings);
+      break;
     case 'spin': {
       ctx.drawImage(incoming, 0, 0);
       ctx.translate(width / 2, height / 2);
@@ -147,6 +161,7 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
       ctx.lineTo(orient(x), height);
       ctx.lineTo(orient(0), height);
       ctx.clip();
+      if (transparent) ctx.clearRect(0, 0, width, height);
       ctx.drawImage(incoming, 0, 0);
       break;
     }
@@ -158,6 +173,7 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
       ctx.beginPath();
       ctx.arc(x, y, radius * eased, 0, Math.PI * 2);
       ctx.clip();
+      if (transparent) ctx.clearRect(0, 0, width, height);
       ctx.drawImage(incoming, 0, 0);
       break;
     }
@@ -175,9 +191,12 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
       ctx.drawImage(eased < 0.5 ? outgoing : incoming, 0, 0);
       break;
     default: {
-      ctx.drawImage(outgoing, 0, 0);
       const midpoint = (settings.midpoint ?? 50) / 100;
-      ctx.globalAlpha = eased < midpoint ? 0.5 * eased / midpoint : 0.5 + 0.5 * (eased - midpoint) / (1 - midpoint);
+      const mix = eased < midpoint ? 0.5 * eased / midpoint : 0.5 + 0.5 * (eased - midpoint) / (1 - midpoint);
+      if (transparent) ctx.globalAlpha = 1 - mix;
+      ctx.drawImage(outgoing, 0, 0);
+      if (transparent) ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = mix;
       ctx.drawImage(incoming, 0, 0);
       break;
     }

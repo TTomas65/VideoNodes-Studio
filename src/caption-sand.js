@@ -22,7 +22,7 @@ function sampleCaption(ctx, layout) {
   mask.height = Math.ceil((height + 2 * pad) * scale);
   const maskContext = mask.getContext('2d', { willReadFrequently: true });
   maskContext.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
-  layout.draw(1, undefined, 0, undefined, 0, maskContext);
+  layout.draw(undefined, 0, undefined, 0, maskContext);
   const { data } = maskContext.getImageData(0, 0, mask.width, mask.height);
 
   const ink = [];

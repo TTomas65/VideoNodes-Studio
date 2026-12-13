@@ -90,8 +90,9 @@ export async function prepareImage(file) {
 }
 
 export function movingBackground(background) {
+  if (background?.underlay && movingBackground(background.underlay)) return true;
   const extension = activeBackgroundExtension(background);
-  if (extension) return backgroundExtensionMoves(extension) && usableBackground(background);
+  if (extension) return backgroundExtensionMoves(extension) && (background.mode !== 'image' || Boolean(background.image));
   if (background?.mode === 'pattern') {
     const pattern = background.pattern ?? defaultPattern;
     return pattern.animated && pattern.speed !== 0;
@@ -99,28 +100,31 @@ export function movingBackground(background) {
   if (background?.mode === 'image') return Boolean(background.image) && imageEffectMoves(background.imageEffect);
   return background?.mode === 'gradient' && background.gradient.motion !== 'still';
 }
-export const usableBackground = (background) => background && (background.mode !== 'image' || Boolean(background.image));
+export const usableBackground = (background) => Boolean(background &&
+  (background.mode !== 'image' || background.image || usableBackground(background.underlay)));
+export function backgroundLayers(background) {
+  const layers = [];
+  for (let layer = background; layer; layer = layer.underlay) layers.push(layer);
+  return layers;
+}
+
 export const backgroundImageSources = (backgrounds) => [...new Set(backgrounds.flatMap((background) =>
   background?.mode === 'image' && background.image ? [background.image.src] : []))];
 
 export function prepareBackgroundImage(ctx, width, height, background, image) {
   const extension = activeBackgroundExtension(background);
-  if (!extension) return prepareImageBackground(ctx, width, height, background, image);
-  const paintImage = prepareImageBackground(ctx, width, height, { ...background, imageEffect: undefined }, image);
-  return (time) => {
-    paintImage(time);
-    if (image) paintBackgroundExtension(ctx, width, height, extension, time);
-  };
+  return prepareImageBackground(ctx, width, height, background, image,
+    extension && ((target, time) => paintBackgroundExtension(target, width, height, extension, time)));
 }
 
-export function paintBackground(ctx, width, height, background, image, time) {
+export function paintBackground(ctx, width, height, background, image, time, interaction) {
   if (background.mode === 'image') {
     prepareBackgroundImage(ctx, width, height, background, image)(time);
     return;
   }
   const extension = activeBackgroundExtension(background);
   if (extension) {
-    paintBackgroundExtension(ctx, width, height, extension, time);
+    paintBackgroundExtension(ctx, width, height, extension, time, interaction);
     return;
   }
   if (background.mode === 'pattern') {

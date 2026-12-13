@@ -1,0 +1,21 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "text-extension",
+  "id": "midnight-blue-lettering",
+  "title": "Éjkék felirat",
+  "data": {
+    "type": "style",
+    "caption": {
+      "text": "VideoNodes Studio\nÉjkék felirat",
+      "font": "Inter",
+      "color": "#b3d8fb",
+      "runs": [
+        { "start": 0, "end": 17, "color": "#e4f2ff", "size": 185, "weight": 850 },
+        { "start": 18, "end": 31, "color": "#649ee2", "size": 85, "weight": 450, "italic": true }
+      ],
+      "alignments": { "0": "left", "1": "left" },
+      "placement": { "anchor": "bottom-left", "x": 3, "y": -4, "rotation": 0 }
+    }
+  }
+}

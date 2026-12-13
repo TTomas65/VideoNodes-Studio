@@ -8,14 +8,14 @@ import { LibraryImport } from './save-library-controls';
 
 const dateOptions = { dateStyle: 'short', timeStyle: 'short' };
 
-export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose }) {
+export default function CardTemplateDialog({ node, icon: Icon, kind = node.type, title = t(label[node.type]), readSettings, capturePreview, onApply, onClose }) {
   const { type, data, width } = node;
   const dialog = useRef(null);
   const heading = useId();
   const folder = useLibraryFolder();
   const [name, setName] = useState('');
   const [revision, setRevision] = useState(0);
-  const [entries, setEntries] = useState(() => listBundledLibraryFiles([type]));
+  const [entries, setEntries] = useState(() => listBundledLibraryFiles([kind]));
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
@@ -27,14 +27,14 @@ export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    listLibraryFiles([type]).then((files) => {
+    listLibraryFiles([kind]).then((files) => {
       if (active) {
         setEntries(files);
         setLoading(false);
       }
     });
     return () => { active = false; };
-  }, [type, folder, revision]);
+  }, [kind, folder, revision]);
 
   async function save(event) {
     event.preventDefault();
@@ -43,7 +43,7 @@ export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose 
     setStatus(null);
     try {
       const target = await requestSaveFolder();
-      const template = makeLibraryDocument(type, name.trim(), { settings: data, width });
+      const template = makeLibraryDocument(kind, name.trim(), { settings: data, width }, capturePreview?.());
       const destination = await saveLibraryDocument(template, target);
       setName('');
       setEntries((files) => [...files.filter((entry) => entry.source === 'bundled'), template, ...files.filter((entry) => entry.source !== 'bundled')]);
@@ -58,9 +58,12 @@ export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose 
   function apply(entry) {
     try {
       if (!entry.data.settings || typeof entry.data.settings !== 'object' || Array.isArray(entry.data.settings)) throw new TypeError();
-      const template = { id: node.id, type, data: entry.data.settings, width: entry.data.width };
-      const [next] = readProject({ version: 1, nodes: [template], edges: [] }).nodes;
-      onApply(next.data, next.width);
+      if (readSettings) onApply(readSettings(entry.data.settings), entry.data.width);
+      else {
+        const template = { id: node.id, type, data: entry.data.settings, width: entry.data.width };
+        const [next] = readProject({ version: 1, nodes: [template], edges: [] }).nodes;
+        onApply(next.data, next.width);
+      }
       dialog.current.close();
     } catch (issue) {
       setStatus({ error: true, text: issue instanceof TypeError ? 'Ez a fájl nem érvényes kártyasablon.' : issue.uiMessage ?? issue.message });
@@ -69,18 +72,18 @@ export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose 
 
   function tile(entry) {
     const builtIn = entry.source === 'bundled';
-    const title = builtIn ? t(entry.title) : entry.title;
+    const name = builtIn ? t(entry.title) : entry.title;
     return <button className="backup-card" key={entry.id} type="button" disabled={busy}
-      aria-label={t('{0} betöltése', title)} onClick={() => apply(entry)}>
+      aria-label={t('{0} betöltése', name)} onClick={() => apply(entry)}>
       {entry.preview ? <img src={entry.preview} alt="" loading="lazy" /> : <div className="library-thumbnail" aria-hidden="true"><Icon size={28} /></div>}
-      <span><strong>{title}</strong><small>{builtIn ? t(label[type]) : formatDate(entry.at, dateOptions)}</small></span>
+      <span><strong>{name}</strong><small>{builtIn ? title : formatDate(entry.at, dateOptions)}</small></span>
     </button>;
   }
 
   return createPortal(<dialog ref={dialog} className="backup-dialog library-dialog" aria-labelledby={heading}
     onClose={onClose} onKeyDown={(event) => event.stopPropagation()}>
     <header>
-      <LayoutTemplate size={19} /><h2 id={heading}>{t('{0} · Kártyasablonok', t(label[type]))}</h2>
+      <LayoutTemplate size={19} /><h2 id={heading}>{t('{0} · Kártyasablonok', title)}</h2>
       <button type="button" className="icon-button" aria-label={t('Sablonválasztó bezárása')} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="library-dialog-body">
@@ -90,7 +93,7 @@ export default function CardTemplateDialog({ node, icon: Icon, onApply, onClose 
       </section>}
       <section aria-busy={loading}>
         <h3>{t('Saját sablonok')}</h3>
-        <LibraryImport kinds={[type]} onRefresh={refresh} />
+        <LibraryImport kinds={[kind]} onRefresh={refresh} />
         {saved.length > 0 && <div className="backup-grid">{saved.map(tile)}</div>}
         {!saved.length && <p className="library-note">{t(loading ? 'Sablonok betöltése…' : 'Itt jelennek meg a saját mentéseid.')}</p>}
       </section>

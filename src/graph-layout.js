@@ -1,6 +1,6 @@
 export const canvasGrid = 22;
 export const canvasDot = 1.6;
-export const cardHeights = { text: 600, background: 350, transition: 334, audio: 200, render: 760, video: 500 };
+export const cardHeights = { text: 600, text3d: 300, background: 350, aiImage: 265, layerEditor: 270, mediaMotion: 285, transition: 334, audio: 200, render: 760, video: 500 };
 
 const snap = (value) => Math.round(value / canvasGrid) * canvasGrid;
 const roundUp = (value) => Math.ceil(value / canvasGrid) * canvasGrid;
@@ -8,6 +8,8 @@ const widthOf = (node) => node.measured?.width || node.width;
 const heightOf = (node) => node.measured?.height || cardHeights[node.type];
 const horizontalGap = canvasGrid * 5;
 const verticalGap = canvasGrid * 3;
+export const cardArrangements = { horizontal: 'Vízszintes folyamat', vertical: 'Függőleges folyamat',
+  grid: 'Kompakt rács', types: 'Kártyatípusok szerint' };
 
 export function cardGroupBounds(cards) {
   const x = Math.min(...cards.map((card) => card.position.x)) - 20;
@@ -32,7 +34,47 @@ function withPositions(nodes, positionOf) {
   return changed ? arranged : nodes;
 }
 
-function arrangeLevel(nodes, edges) {
+function placeFlow(columns, isolated, positions, vertical) {
+  const [length, breadth] = vertical ? [heightOf, widthOf] : [widthOf, heightOf];
+  const [lengthGap, breadthGap] = vertical ? [verticalGap, horizontalGap] : [horizontalGap, verticalGap];
+  const place = (node, along, across) => positions.set(node.id, vertical ? { x: across, y: along } : { x: along, y: across });
+  const stackSize = (column) => column.reduce((size, node) => size + roundUp(breadth(node)), (column.length - 1) * breadthGap);
+  const graphBreadth = Math.max(0, ...columns.map(stackSize));
+  let along = 0;
+  for (const column of columns) {
+    let across = snap((graphBreadth - stackSize(column)) / 2);
+    for (const node of column) {
+      place(node, along, across);
+      across += roundUp(breadth(node)) + breadthGap;
+    }
+    along += roundUp(Math.max(...column.map(length))) + lengthGap;
+  }
+  if (!isolated.length) return;
+  const rowLength = Math.min(5, Math.ceil(Math.sqrt(isolated.length)));
+  const cellLength = roundUp(Math.max(...isolated.map(length))) + lengthGap;
+  const cellBreadth = roundUp(Math.max(...isolated.map(breadth))) + breadthGap;
+  const gridLength = rowLength * cellLength - lengthGap;
+  const startAlong = columns.length ? snap(Math.max(0, (along - lengthGap - gridLength) / 2)) : 0;
+  const startAcross = columns.length ? graphBreadth + breadthGap : 0;
+  isolated.forEach((node, i) => place(node, startAlong + i % rowLength * cellLength, startAcross + Math.floor(i / rowLength) * cellBreadth));
+}
+
+function placeRows(batches, size, positions) {
+  let y = 0;
+  for (const cards of batches) {
+    for (let start = 0; start < cards.length; start += size) {
+      let x = 0;
+      const row = cards.slice(start, start + size);
+      for (const node of row) {
+        positions.set(node.id, { x, y });
+        x += roundUp(widthOf(node)) + horizontalGap;
+      }
+      y += roundUp(Math.max(...row.map(heightOf))) + verticalGap;
+    }
+  }
+}
+
+function arrangeLevel(nodes, edges, mode) {
   if (!nodes.length) return nodes;
 
   const byId = new Map(nodes.map((node) => [node.id, { node, inputs: 0, outputs: [], column: 0, scene: Infinity }]));
@@ -65,29 +107,16 @@ function arrangeLevel(nodes, edges) {
 
   const positions = new Map();
   const sortByPosition = (a, b) => a.node.position.y - b.node.position.y || a.node.position.x - b.node.position.x;
-  const stackHeight = (column) => column.reduce((height, { node }) => height + roundUp(heightOf(node)), (column.length - 1) * verticalGap);
-  const graphHeight = Math.max(0, ...columns.map(stackHeight));
-  let x = 0;
-  for (const column of columns) {
-    let y = snap((graphHeight - stackHeight(column)) / 2);
-    for (const { node } of column.sort((a, b) => a.scene - b.scene || sortByPosition(a, b))) {
-      positions.set(node.id, { x, y });
-      y += roundUp(heightOf(node)) + verticalGap;
-    }
-    x += roundUp(Math.max(...column.map(({ node }) => widthOf(node)))) + horizontalGap;
-  }
-
-  // Unconnected cards use a compact grid below the connected flow.
-  if (isolated.length) {
-    const rowLength = Math.min(5, Math.ceil(Math.sqrt(isolated.length)));
-    const cellWidth = roundUp(Math.max(...isolated.map(({ node }) => widthOf(node)))) + horizontalGap;
-    const cellHeight = roundUp(Math.max(...isolated.map(({ node }) => heightOf(node)))) + verticalGap;
-    const gridWidth = rowLength * cellWidth - horizontalGap;
-    const startX = columns.length ? snap(Math.max(0, (x - horizontalGap - gridWidth) / 2)) : 0;
-    const startY = columns.length ? graphHeight + verticalGap : 0;
-    isolated.sort(sortByPosition).forEach(({ node }, i) => {
-      positions.set(node.id, { x: startX + (i % rowLength) * cellWidth, y: startY + Math.floor(i / rowLength) * cellHeight });
-    });
+  const flow = columns.map((column) => column.sort((a, b) => a.scene - b.scene || sortByPosition(a, b)).map(({ node }) => node));
+  const single = isolated.sort(sortByPosition).map(({ node }) => node);
+  if (mode === 'grid') {
+    placeRows([[...flow.flat(), ...single]], Math.min(6, Math.ceil(Math.sqrt(nodes.length * 1.5))), positions);
+  } else if (mode === 'types') {
+    const batches = new Map([...Object.keys(cardHeights), 'group'].map((type) => [type, []]));
+    for (const node of [...flow.flat(), ...single]) (batches.get(node.type) ?? batches.get('group')).push(node);
+    placeRows(batches.values(), 5, positions);
+  } else {
+    placeFlow(flow, single, positions, mode === 'vertical');
   }
 
   const limit = Math.floor(50000 / canvasGrid) * canvasGrid;
@@ -137,8 +166,8 @@ function outerLayoutEdges(items, edges, groupMembers) {
   return acyclic;
 }
 
-export function arrangeCards(nodes, edges, groups = []) {
-  if (!groups.length) return arrangeLevel(nodes, edges);
+export function arrangeCards(nodes, edges, groups = [], mode = 'horizontal') {
+  if (!groups.length) return arrangeLevel(nodes, edges, mode);
 
   const cardsById = new Map(nodes.map((node) => [node.id, node]));
   const groupMembers = new Map();
@@ -147,7 +176,7 @@ export function arrangeCards(nodes, edges, groups = []) {
     const members = group.members.map((id) => cardsById.get(id)).filter(Boolean);
     if (!members.length) continue;
     const blockId = Symbol();
-    const arranged = arrangeLevel(members, edges);
+    const arranged = arrangeLevel(members, edges, mode);
     const { position: anchor, measured } = groupLayoutBox(arranged);
     const lastMemberOffset = { x: 0, y: 0 };
     for (const { id, position } of arranged) {
@@ -161,7 +190,7 @@ export function arrangeCards(nodes, edges, groups = []) {
   }
 
   const items = [...blocks, ...nodes.filter(({ id }) => !groupMembers.has(id))];
-  const arranged = arrangeLevel(items, outerLayoutEdges(items, edges, groupMembers));
+  const arranged = arrangeLevel(items, outerLayoutEdges(items, edges, groupMembers), mode);
   const positions = new Map(arranged.map(({ id, position }) => [id, position]));
   return withPositions(nodes, ({ id }) => {
     const member = groupMembers.get(id);

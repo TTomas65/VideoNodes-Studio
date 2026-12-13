@@ -1,19 +1,22 @@
 import { formatNumber, t, useLanguage } from './i18n';
+import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Palette, Pause, Play, RotateCcw, Type, X } from 'lucide-react';
+import { FolderOpen, Palette, Pause, Play, RotateCcw, Save, Type, X } from 'lucide-react';
 import { defaultBackground } from './background';
 import { basePlacement, captionAnchors, offsetLimit, readPlacement, rotationLimit, tiltLimit } from './caption-format';
 import { CaptionContent } from './caption-content';
-import { captionMotionFields, captionMotionOptions, captionPhaseRange, captionPhases, captionPosterTime, captionTiming, maxPhaseSeconds, phaseFor, phasePatch, readMotionTuning } from './caption-motion';
+import { CaptionLineFields } from './caption-line-fields';
+import { captionEffects, captionMotionFields, captionMotionOptions, captionPhaseRange, captionPhases, captionPosterTime, captionTiming, hasSequentialCaptionLines, maxPhaseSeconds, phaseFor, phasePatch, readMotionTuning } from './caption-motion';
 import { PalettePanel } from './color-palette';
-import { Seconds } from './fields';
+import { Color, Seconds, Select } from './fields';
 import { FontPanel } from './font-picker';
 import { PlaybackButtons, usePlayback } from './playback';
 import { Preview } from './preview';
 import { defaults, resolutions } from './project';
 import { TextPresetPane } from './text-preset-pane';
-import { applyStylePreset } from './text-presets';
+import { TextLibraryDialog } from './text-library-dialog';
+import { applyStylePreset, applyTextBlock, applyTextExtension } from './text-presets';
 import { RangeInput } from './range-input';
 
 const previews = {
@@ -54,34 +57,40 @@ const makeSamples = () => templates.map((template) => ({ ...template,
   caption: { ...defaults.text, ...applyTemplate(template, '') },
 }));
 const phaseTabs = { entrance: 'Megjelenés', middle: 'Köztes', exit: 'Eltűnés' };
-const makeMotionSamples = () => Object.fromEntries(Object.entries(captionPhases).map(([phase, { effects }]) => [
-  phase, Object.entries(effects).map(([id, name]) => {
+const makeMotionSamples = (extensions) => Object.fromEntries(Object.keys(captionPhases).map((phase) => [
+  phase, Object.entries(captionEffects(phase, extensions)).map(([id, name]) => {
     const base = { ...defaults.text, text: id === 'lines' ? t("Első sor\nMásodik sor") : id === 'credits' ? t("Stábfelirat\nVideó · Zene") : t("Mintaszöveg"),
-      effect: 'fade', seconds: 0.15 };
+      effect: 'fade', seconds: 0.15, extensions };
     if (id === 'sand') Object.assign(base, { text: t("Szemcsék"), color: phase === 'entrance' ? '#62baff' : '#ff954b' });
+    if (id === 'writeOn') {
+      const sample = t('Fényvonás');
+      Object.assign(base, { text: sample, runs: [{ start: 0, end: sample.length, font: 'Great Vibes', weight: 400 }] });
+    }
     const caption = { ...base, ...phasePatch(base, phase, { effect: id, seconds: 1 }) };
     return { id, name, caption };
   }),
 ]));
 const tabs = [{ key: 'templates', label: 'Sablonok' }, { key: 'motion', label: 'Mozgás' }, { key: 'placement', label: 'Pozíció' }];
 
-function MotionPane({ text, onChange, onTune, onPlayFull, onPlayEffect, clipTiming }) {
+function MotionPane({ text, onChange, onPresentation, onTune, onPlayFull, onPlayEffect, clipTiming }) {
   const [phase, setPhase] = useState('entrance');
+  const sequential = hasSequentialCaptionLines(text);
   const { effect, seconds, totalSeconds } = phaseFor(text, phase);
   const clock = usePlayback(2.2, true, true);
   const time = Math.max(0, Math.min(1, clock.time - 0.16));
-  const fields = captionMotionFields(phase, effect);
-  const options = captionMotionOptions(text.motionTuning, phase, effect);
+  const fields = captionMotionFields(phase, effect, text.extensions);
+  const options = captionMotionOptions(text.motionTuning, phase, effect, text.extensions);
   const playable = Boolean(text.text.trim());
   const language = useLanguage();
-  const motionSamples = useMemo(makeMotionSamples, [language]);
+  const motionSamples = useMemo(() => makeMotionSamples(text.extensions), [text.extensions, language]);
   const captions = useMemo(() => motionSamples[phase].map((sample) => ({
     ...sample, caption: { ...sample.caption, motionTuning: text.motionTuning },
   })), [phase, text.motionTuning, motionSamples]);
   return <>
     <div className="caption-phase-tabs" role="group" aria-label={t("Animációs fázis")}>
-      {Object.entries(phaseTabs).map(([key, name]) => <button type="button" key={key} className="button" aria-pressed={phase === key}
-        onClick={() => { if (key !== phase) { setPhase(key); clock.restart(); } }}>{t(name)}</button>)}
+      {Object.entries(phaseTabs).map(([key, name]) =>
+        <button type="button" key={key} className="button" aria-pressed={phase === key}
+          onClick={() => { if (key !== phase) { setPhase(key); clock.restart(); } }}>{t(name)}</button>)}
     </div>
     <div className="caption-panel-bar"><h3>{t("Animációminták")}</h3>
       <button type="button" className="icon-button" aria-label={clock.playing ? t("Mozgásminták szüneteltetése") : t("Mozgásminták lejátszása")}
@@ -91,20 +100,36 @@ function MotionPane({ text, onChange, onTune, onPlayFull, onPlayEffect, clipTimi
       <label className="field field-inline">{t("Effekt hossza")}<Seconds label={t("{0} időtartama", t(captionPhases[phase].label))}
         value={seconds} max={maxPhaseSeconds} min={effect === 'none' ? 0 : 0.1} disabled={effect === 'none'}
         onChange={(next) => { if (next !== seconds) onChange(phase, { seconds: next }); }} /></label>
-      {phase === 'middle' && <label className="field field-inline">{t("Köztes teljes ideje")}<Seconds label={t("Köztes teljes ideje")} value={totalSeconds} min={seconds} max={maxPhaseSeconds} disabled={effect === 'none'}
+      {phase === 'entrance' && <CaptionLineFields value={text.linePresentation} extensions={text.extensions} onChange={onPresentation} />}
+      {phase === 'middle' && <label className="field field-inline">{t("Köztes teljes ideje")}<Seconds label={t("Köztes teljes ideje")} value={totalSeconds} min={seconds} max={maxPhaseSeconds} disabled={!sequential && effect === 'none'}
           onChange={(next) => { if (next !== totalSeconds) onChange(phase, { totalSeconds: next }); }} />
       </label>}
-      {phase === 'middle' && totalSeconds > seconds &&
+      {phase === 'middle' && effect !== 'none' && totalSeconds > seconds &&
         <p className="caption-timing-note">{displaySeconds(totalSeconds - seconds)} {t("mp mozdulatlanul az effekt után")}</p>}
-      {Object.entries(fields).map(([key, { label, min, max, unit }]) => <label className="background-slider" key={key}>
-        <span>{t(label)}<span>{formatNumber(options[key])}{t(unit)}</span></span>
-        <RangeInput min={min} max={max} value={options[key]} aria-label={t(label)}
-          onChange={(event) => onTune(phase, effect, key, Number(event.target.value))} />
-      </label>)}
+      {Object.entries(fields).map(([key, { label, type, choices, min, max, unit, modes }]) => {
+        if (modes && !modes.includes(options.mode)) return null;
+        if (phase === 'entrance' && effect === 'typewriter' && key === 'order') return null;
+        if (effect === 'typewriter' && (key === 'blinkRate' && options.cursor !== 'blink' ||
+          (key === 'caretColor' || key === 'caretWidth') && options.cursor === 'none')) return null;
+        const change = (value) => onTune(phase, effect, key, value);
+        if (type === 'color') return <label className="field field-inline" key={key}>{t(label)}
+          <Color label={t(label)} value={options[key]} onChange={change} />
+        </label>;
+        if (type === 'choice') return <label className="field" key={key}>{t(label)}
+          <Select aria-label={t(label)} value={options[key]} onChange={(event) => change(event.target.value)}>
+            {Object.entries(choices).map(([value, name]) => <option value={value} key={value}>{t(name)}</option>)}
+          </Select>
+        </label>;
+        return <label className="background-slider" key={key}>
+          <span>{t(label)}<span>{formatNumber(options[key])}{t(unit)}</span></span>
+          <RangeInput min={min} max={max} value={options[key]} aria-label={t(label)}
+            onChange={(event) => change(Number(event.target.value))} />
+        </label>;
+      })}
       <div className="caption-effect-actions">
         <button type="button" className="button" disabled={!playable} onClick={onPlayFull}>
           <Play size={14} fill="currentColor" aria-hidden="true" /> {t("Teljes animáció")}</button>
-        <button type="button" className="button" disabled={!playable || effect === 'none'} onClick={() => onPlayEffect(phase)}>
+        <button type="button" className="button" disabled={!playable || effect === 'none' || seconds <= 0} onClick={() => onPlayEffect(phase)}>
           <Play size={14} fill="currentColor" aria-hidden="true" /> {t("Effekt animáció")}</button>
       </div>
       <p className="caption-timing-note">{t("Teljes előnézet")} {displaySeconds(clipTiming.duration)} {t("mp")}</p>
@@ -150,15 +175,19 @@ const displaySeconds = (time) => formatNumber(time, { minimumFractionDigits: 1, 
 
 export default function CaptionEditor({ text, width, settings, background, onApply, onClose }) {
   const dialog = useRef(null);
+  const editorSize = useEditorSize();
   const editor = useRef(null);
   const title = useId();
   const [tab, setTab] = useState('templates');
   const [formatEdit, setFormatEdit] = useState(null);
   const [effectPhase, setEffectPhase] = useState(null);
+  const [library, setLibrary] = useState(null);
+  const [libraryRevision, setLibraryRevision] = useState(0);
+  const [applyError, setApplyError] = useState(null);
   const pickerHeading = useRef(null);
   const [draft, setDraft] = useState(() => ({ ...text, runs: text.runs ?? [], placement: text.placement ?? basePlacement }));
   const [draftWidth, setDraftWidth] = useState(width);
-  const timing = captionTiming(draft);
+  const timing = useMemo(() => captionTiming(draft), [draft]);
   const effectRange = effectPhase ? captionPhaseRange(timing, effectPhase) : null;
   const playback = usePlayback(timing.duration, false, false, captionPosterTime(draft, timing), effectRange);
   const playbackStart = effectRange?.start ?? 0;
@@ -173,19 +202,37 @@ export default function CaptionEditor({ text, width, settings, background, onApp
 
   function setTemplate(template) {
     const next = applyTemplate(template, draft.text);
-    editor.current?.replace(next.text, next.runs, draft.alignments);
+    editor.current?.replace(next.text, next.runs, draft.alignments, draft.lineSpacing);
     setDraft((current) => ({ ...current, placement: next.placement }));
   }
 
-  function loadPreset(preset) {
-    const next = preset.kind === 'style' ? applyStylePreset(preset.caption, draft) : preset.caption;
+  function loadCaption(next, nextWidth) {
     const runs = next.runs ?? [];
-    editor.current?.replace(next.text, runs, next.alignments);
+    editor.current?.replace(next.text, runs, next.alignments, next.lineSpacing);
     setDraft({ ...next, runs, placement: next.placement ?? basePlacement });
-    if (preset.kind === 'card') setDraftWidth(preset.width);
+    if (nextWidth !== undefined) setDraftWidth(nextWidth);
     setEffectPhase(null);
     playback.setPlaying(false);
     playback.seek(captionPosterTime(next), captionTiming(next).duration);
+  }
+
+  const refreshLibrary = () => setLibraryRevision((revision) => revision + 1);
+
+  function applyCaption(value) {
+    try { onApply(value, draftWidth); return true; }
+    catch (issue) {
+      setApplyError(issue.uiMessage ?? 'A szövegkártya beállításait nem sikerült alkalmazni.');
+      return false;
+    }
+  }
+
+  function loadLibraryEntry(entry, preset) {
+    setApplyError(null);
+    if (entry.kind === 'text-extension') loadCaption(applyTextExtension(entry.data, draft));
+    else if (preset.kind === 'card') loadCaption(preset.caption, preset.width);
+    else if (entry.source === 'bundled') loadCaption(applyStylePreset(preset.caption, draft));
+    else loadCaption(applyTextBlock(preset.caption, draft));
+    refreshLibrary();
   }
 
   function updatePlacement(patch) {
@@ -195,7 +242,7 @@ export default function CaptionEditor({ text, width, settings, background, onApp
   function chooseTab(next) {
     if (formatEdit) finishFormat(null, false);
     setTab(next);
-    if (next === 'placement' && !playback.playing && playback.time === timing.duration && (timing.exit || draft.effect === 'credits')) {
+    if (next === 'placement' && !playback.playing && playback.time === timing.duration && (timing.sequence || timing.exit || draft.effect === 'credits')) {
       playback.seek(captionPosterTime(draft, timing));
     }
   }
@@ -244,15 +291,25 @@ export default function CaptionEditor({ text, width, settings, background, onApp
     setEffectPhase(null);
     const timing = captionTiming(next);
     const { start } = captionPhaseRange(timing, phase);
-    playback.seek(phaseFor(next, phase).effect === 'none' ? captionPosterTime(next, timing) : start, timing.duration);
-    playback.setPlaying(phaseFor(next, phase).effect !== 'none');
+    const active = phaseFor(next, phase).seconds > 0;
+    playback.seek(active ? start : captionPosterTime(next, timing), timing.duration);
+    playback.setPlaying(active);
+  }
+
+  function updatePresentation(linePresentation) {
+    const next = { ...draft, linePresentation };
+    const nextTiming = captionTiming(next);
+    setDraft(next);
+    setEffectPhase(null);
+    playback.setPlaying(false);
+    playback.seek(captionPosterTime(next, nextTiming), nextTiming.duration);
   }
 
   function updateTuning(phase, effect, key, value) {
     setDraft((current) => {
       const options = current.motionTuning ?? {};
       const group = options[phase] ?? {};
-      const motionTuning = readMotionTuning({ ...options, [phase]: { ...group, [effect]: { ...group[effect], [key]: value } } });
+      const motionTuning = readMotionTuning({ ...options, [phase]: { ...group, [effect]: { ...group[effect], [key]: value } } }, current.extensions);
       return { ...current, motionTuning };
     });
   }
@@ -267,17 +324,19 @@ export default function CaptionEditor({ text, width, settings, background, onApp
     event.currentTarget.querySelectorAll('button')[next].focus();
   }
 
-  return createPortal(<dialog ref={dialog} className="gradient-dialog caption-editor" aria-labelledby={title}
+  return <>{createPortal(<dialog ref={dialog} className="gradient-dialog caption-editor" aria-labelledby={title} data-editor-expanded={editorSize.expanded}
     onCancel={(event) => { if (formatEdit) { event.preventDefault(); finishFormat(null); } }}
     onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
     <header className="gradient-header">
-      <Type size={19} /><h2 id={title}>{t("Szövegek szerkesztése")}</h2>
+      <Type size={19} /><EditorHeading id={title} beforeOpen={() => applyCaption(previewCaption)}>{t("Szövegek szerkesztése")}</EditorHeading>
+      <button type="button" className="button text-library-button" aria-haspopup="dialog" onClick={() => setLibrary('load')}><FolderOpen size={15} />{t('Mentések betöltése')}</button>
+      <EditorSizeButton size={editorSize} />
       <button type="button" className="icon-button" aria-label={t("Szövegszerkesztő bezárása")} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className={`gradient-workspace caption-workspace${formatEdit ? ' caption-format-active' : ''}`}>
       <div className="caption-main">
         <section className="caption-monitor" aria-label={t("Felirat előnézete")}>
-          <div className="gradient-preview-bar"><strong>{effectPhase ? captionPhases[effectPhase].effects[phaseFor(draft, effectPhase).effect] : t("Felirat előnézete")}</strong>
+          <div className="gradient-preview-bar"><strong>{t(effectPhase ? captionEffects(effectPhase, draft.extensions)[phaseFor(draft, effectPhase).effect] : "Felirat előnézete")}</strong>
             <span>{resolution.width} × {resolution.height}</span></div>
           <div className="gradient-surface caption-stage">
             <Preview text={previewCaption} settings={settings} time={playback.time} duration={timing.duration} background={background} size={976} label={t("Felirat a videóban")} />
@@ -308,7 +367,7 @@ export default function CaptionEditor({ text, width, settings, background, onApp
             <h3 id={`${title}-picker`} ref={pickerHeading} tabIndex={-1}><Palette size={15} /> {t("Színpaletta")}</h3>
             <PalettePanel value={formatEdit.initial} onPreview={previewFormat} onApply={finishFormat} onCancel={() => finishFormat(null)} />
           </>}
-          {!formatEdit && tab === 'templates' && <TextPresetPane caption={caption} width={draftWidth} onLoad={loadPreset}>
+          {!formatEdit && tab === 'templates' && <TextPresetPane revision={libraryRevision} onLoad={loadLibraryEntry} onLibrary={setLibrary}>
             <div className="caption-sample-grid">
               {samples.map((template) => <button type="button" key={template.id} aria-label={t(template.label)} onClick={() => setTemplate(template)}>
                 <div aria-hidden="true"><Preview text={template.caption} settings={defaults.render} background={previews} size={240} time={template.caption.seconds} /></div>
@@ -316,7 +375,7 @@ export default function CaptionEditor({ text, width, settings, background, onApp
               </button>)}
             </div>
           </TextPresetPane>}
-          {tab === 'motion' && <MotionPane text={draft} onChange={updatePhase} onTune={updateTuning} clipTiming={timing}
+          {tab === 'motion' && <MotionPane text={draft} onChange={updatePhase} onPresentation={updatePresentation} onTune={updateTuning} clipTiming={timing}
             onPlayFull={playFull} onPlayEffect={playEffect} />}
           {tab === 'placement' && <PlacementPane placement={draft.placement} update={updatePlacement}
             reset={() => updatePlacement({ x: 0, y: 0, rotation: 0, tilt: 0 })} />}
@@ -324,8 +383,13 @@ export default function CaptionEditor({ text, width, settings, background, onApp
       </aside>
     </div>
     {!formatEdit && <footer className="gradient-footer">
+      <button type="button" className="button text-save-button" aria-haspopup="dialog" onClick={() => setLibrary('save-card')}><Save size={15} />{t('Beállítás mentése')}</button>
+      {applyError && <p className="text-preset-error" role="alert">{t(applyError)}</p>}
       <button type="button" className="button" onClick={() => dialog.current.close()}>{t("Mégse")}</button>
-      <button type="button" className="button primary" onClick={() => { onApply(caption, draftWidth); dialog.current.close(); }}>{t("Alkalmazás")}</button>
+      <button type="button" className="button primary" onClick={() => { if (applyCaption(caption)) dialog.current.close(); }}>{t("Alkalmazás")}</button>
     </footer>}
-  </dialog>, document.body);
+  </dialog>, document.body)}
+    {library && <TextLibraryDialog key={library} operation={library} caption={caption} width={draftWidth} settings={settings}
+      onApply={loadLibraryEntry} onChanged={refreshLibrary} onClose={() => setLibrary(null)} />}
+  </>;
 }

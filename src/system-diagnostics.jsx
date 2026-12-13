@@ -9,7 +9,7 @@ const labels = {
   on: 'Elérhető', limited: 'Korlátozott', off: 'Nem elérhető', waiting: 'Ellenőrzés',
 };
 const detailRows = [
-  ['canvas2d', 'Canvas 2D'], ['jpeg', 'JPEG képkockák'],
+  ['canvas2d', 'Canvas 2D'], ['jpeg', 'JPEG képkockák'], ['webCodecs', 'WebCodecs'],
   ['wasm', 'WebAssembly'], ['worker', 'Háttérfolyamat (Worker)'],
   ['audioWaveform', 'Hanghullám-elemzés'], ['audioMix', 'Web Audio keverés'],
   ['mp4', 'MP4 / H.264 lejátszás'], ['webm', 'WebM / VP9 lejátszás'],
@@ -55,7 +55,7 @@ function CapabilityDetails({ caps }) {
       {caps?.canvas2d && <div><dt>Gradient Lab</dt><dd>{supports(caps.webgl) ? 'WebGL' : t('Canvas 2D tartalék')}</dd></div>}
     </dl>
     {caps?.webgpu.detail && <p>{t(caps.webgpu.detail)}</p>}
-    <p>{t('A WebGPU itt képességpróba. A jelenlegi exportmotor WebAssemblyben fut.')}</p>
+    <p>{t('A képkockákat a WebGPU állítja össze, ha elérhető. Automatikus exportnál a böngésző videókódolóját is használhatja a program.')}</p>
   </div>;
 }
 
@@ -66,6 +66,8 @@ function RenderMeasurement({ stats }) {
     {stats ? <>
       <p className="diagnostic-render-context">{formats[stats.format].container} · {stats.resolution.replace('x', ' × ')} · {stats.fps} fps</p>
       <dl>
+        {stats.compositor && <div><dt>{t('Képkockák összeállítása')}</dt><dd>{stats.compositor}</dd></div>}
+        {stats.encoder && <div><dt>{t('Kódolómotor')}</dt><dd>{stats.encoder}</dd></div>}
         <div><dt>{t('Képkocka-előkészítés')}</dt><dd><strong>{stats.preparationMs > 0
           ? t('{0} kép/mp', formatNumber(stats.preparedFrames * 1000 / stats.preparationMs, decimal)) : '—'}</strong></dd></div>
         <div><dt>{t('Előkészített képkockák')}</dt><dd>{formatNumber(stats.preparedFrames)} / {formatNumber(stats.outputFrames)}</dd></div>

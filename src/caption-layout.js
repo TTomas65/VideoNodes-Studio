@@ -1,5 +1,6 @@
 import { basePlacement, captionAnchors, captionSize, captionWeight, graphemeSegments } from './caption-format';
 import { captionFontFamily } from './caption-fonts';
+import { paintTypewriterLine } from './caption-typewriter';
 
 function groupGlyphs(glyphs, getKey) {
   const groups = [];
@@ -26,7 +27,7 @@ function styledParagraphs(data, size) {
       return { letter: style.uppercase ? segment.toLocaleUpperCase('hu') : segment, style };
     });
     offset += line.length + 1;
-    return { alignment: data.alignments?.[index], chunks: groupGlyphs(glyphs, (glyph) => /^\s+$/u.test(glyph.letter)) };
+    return { alignment: data.alignments?.[index], spacing: data.lineSpacing?.[index] ?? 0, chunks: groupGlyphs(glyphs, (glyph) => /^\s+$/u.test(glyph.letter)) };
   });
   return { normal, paragraphs };
 }
@@ -46,14 +47,26 @@ function lineMetrics(ctx, glyphs, normal, scale) {
     const text = glyphs.map(({ letter }) => letter).join('');
     const metrics = ctx.measureText(text || 'Ág');
     const fontSize = style.size * scale;
-    const part = { at: width, text, glyphs, color: style.color, font: ctx.font };
-    if (glyphs.length) width += metrics.width;
+    const tracking = Math.max(-fontSize * .15, (style.tracking ?? 0) * normal.size * scale / captionSize.default);
+    const part = { at: width, text, glyphs, color: style.color, font: ctx.font, tracking };
+    if (glyphs.length) width += metrics.width + tracking * glyphs.length;
     ascent = Math.max(ascent, metrics.fontBoundingBoxAscent || fontSize * 0.82);
     descent = Math.max(descent, metrics.fontBoundingBoxDescent || fontSize * 0.23);
     size = Math.max(size, fontSize);
     return part;
   });
-  return { width, ascent, height: ascent + descent + size * 0.08, size, parts };
+  return { width: Math.max(0, width - (glyphs.length ? parts.at(-1).tracking : 0)), ascent, height: ascent + descent + size * 0.08, size, parts };
+}
+
+function stackLines(lines, spacingUnit) {
+  let top = 0, bottom = 0;
+  for (const [index, line] of lines.entries()) {
+    line.top = top;
+    bottom = Math.max(bottom, top + line.height);
+    const next = lines[index + 1];
+    if (next) top += Math.max(line.height * .25, line.height + (line.spacing + next.spacing) * spacingUnit / 2);
+  }
+  return bottom;
 }
 
 function wrapParagraph(ctx, paragraph, normal, scale, maxWidth) {
@@ -94,8 +107,8 @@ function spaceGlyphs(ctx, parts) {
     const widths = part.glyphs.map(({ letter }) => ctx.measureText(letter).width);
     const scale = width / (widths.reduce((sum, advance) => sum + advance, 0) || 1);
     let x = 0;
-    part.advances = widths.map((advance) => {
-      const center = x + advance * scale / 2;
+    part.advances = widths.map((advance, index) => {
+      const center = x + advance * scale / 2 + index * part.tracking;
       x += advance * scale;
       return center;
     });
@@ -126,10 +139,10 @@ function paintLine(ctx, line, offset, baseline, visible, fill) {
     if (visible <= 0) break;
     ctx.font = part.font;
     ctx.fillStyle = fill ?? part.color;
-    if (line.gap) {
+    if (line.gap || part.tracking) {
       ctx.textAlign = 'center';
       for (let index = 0; index < Math.min(visible, part.glyphs.length); index += 1) {
-        const x = offset + part.at + part.advances[index] + line.gap * part.spaces[index];
+        const x = offset + part.at + part.advances[index] + (line.gap ? line.gap * part.spaces[index] : 0);
         ctx.fillText(part.glyphs[index].letter, x, baseline);
       }
       ctx.textAlign = 'left';
@@ -139,6 +152,26 @@ function paintLine(ctx, line, offset, baseline, visible, fill) {
     }
     visible -= part.glyphs.length;
   }
+}
+
+function glyphBoundary(ctx, line, index) {
+  if (index <= 0) return 0;
+  if (index >= line.glyphCount) return line.renderWidth;
+  for (const part of line.parts) {
+    if (index > part.glyphs.length) {
+      index -= part.glyphs.length;
+      continue;
+    }
+    ctx.font = part.font;
+    if (line.gap || part.tracking) {
+      const previous = part.advances[index - 1] + (line.gap ? line.gap * part.spaces[index - 1] : 0);
+      if (index === part.glyphs.length) return part.at + previous + ctx.measureText(part.glyphs[index - 1].letter).width / 2;
+      const current = part.advances[index] + (line.gap ? line.gap * part.spaces[index] : 0);
+      return part.at + (current + previous) / 2;
+    }
+    return part.at + ctx.measureText(part.glyphs.slice(0, index).map(({ letter }) => letter).join('')).width;
+  }
+  return line.renderWidth;
 }
 
 function shimmerHighlights(ctx, lines) {
@@ -151,7 +184,7 @@ function shimmerHighlights(ctx, lines) {
     ctx.font = part.font;
     const glyph = ctx.measureText(part.glyphs[index].letter);
     const prefix = part.glyphs.slice(0, index + 1).map(({ letter }) => letter).join('');
-    const center = line.gap ? part.advances[index] + line.gap * part.spaces[index]
+    const center = line.gap || part.tracking ? part.advances[index] + (line.gap ? line.gap * part.spaces[index] : 0)
       : ctx.measureText(prefix).width - glyph.width / 2;
     (line.highlights ??= []).push({ time, x: part.at + center, y: -glyph.actualBoundingBoxAscent * 0.78 });
   }
@@ -183,20 +216,33 @@ function paintGlint(ctx, x, y, size, opacity) {
   ctx.restore();
 }
 
-export function layoutCaption(ctx, data, width, height, scrolling = false, scrollFontScale = 1) {
+export function layoutCaption(ctx, data, width, height, { scrolling, scrollFontScale, singleLine, splitRows, uniform }) {
   const baseSize = Math.min(width * 0.092, height * 0.158) * (scrolling ? 0.42 * scrollFontScale : 1);
   const { normal, paragraphs } = styledParagraphs(data, baseSize);
+  const maxLineWidth = width * 0.82;
+  const unfolded = singleLine ? paragraphs[0].chunks.flatMap(({ glyphs }) => glyphs) : null;
   let scale = 1;
   let lines;
   let blockHeight;
   for (let attempt = 0; attempt < 16; attempt += 1) {
-    lines = paragraphs.flatMap(({ chunks, alignment }) =>
-      wrapParagraph(ctx, chunks, normal, scale, width * 0.82).map((line) => ({ ...line, alignment })));
-    blockHeight = lines.reduce((sum, line) => sum + line.height, 0);
-    if (scrolling || blockHeight <= height * 0.76) break;
-    scale *= Math.min(0.83, (height * 0.76 / blockHeight) ** 0.75);
+    lines = unfolded ? [{ ...lineMetrics(ctx, unfolded, normal, scale), alignment: paragraphs[0].alignment, spacing: 0 }]
+      : paragraphs.flatMap(({ chunks, alignment, spacing }, paragraph) =>
+        wrapParagraph(ctx, chunks, normal, scale, maxLineWidth).map((line) => ({ ...line, alignment, spacing, paragraph })));
+    if (uniform) for (const line of lines) {
+      line.height = line.size * 1.15;
+      line.ascent = line.height / 2;
+    }
+    blockHeight = stackLines(lines, baseSize * scale / captionSize.default);
+    if (unfolded) {
+      const fit = Math.min(maxLineWidth / lines[0].width, height * 0.76 / blockHeight);
+      if (fit >= 1) break;
+      scale *= fit * 0.99;
+    } else {
+      if ((scrolling && !splitRows) || blockHeight <= height * 0.76) break;
+      scale *= uniform ? 0.83 : Math.min(0.83, (height * 0.76 / blockHeight) ** 0.75);
+    }
   }
-  const maxWidth = lines.some(({ alignment }) => alignment) ? width * 0.82 : Math.max(...lines.map((line) => line.width));
+  const maxWidth = lines.some(({ alignment }) => alignment) ? maxLineWidth : Math.max(...lines.map((line) => line.width));
   const fontSize = Math.max(...lines.map((line) => line.size));
   let count = 0;
   const wave = data.middle?.effect === 'wave';
@@ -206,7 +252,7 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
     count += line.glyphCount;
     if (line.alignment === 'justify') line.gap = justifyLine(line, maxWidth);
     line.renderWidth = line.gap ? maxWidth : line.width;
-    if (wave || line.gap) spaceGlyphs(ctx, line.parts);
+    if (wave || line.gap || line.parts.some(({ tracking }) => tracking)) spaceGlyphs(ctx, line.parts);
   }
   if (data.middle?.effect === 'shimmer') shimmerHighlights(ctx, lines);
   const placement = data.placement ?? basePlacement;
@@ -233,15 +279,22 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
   const toPlaneY = (screenY) => screenY / (foreshorten - screenY * perspective);
   const planeTop = toPlaneY(visibleTop);
   const planeBottom = toPlaneY(visibleBottom);
-  const corners = [top - pad, top + blockHeight + pad].flatMap((at) => {
-    const dy = at - pivot[1];
-    const distance = 1 + dy * perspective;
-    return [-maxWidth / 2 - pad, maxWidth / 2 + pad].map((dx) => [dx / distance, dy * foreshorten / distance]);
-  });
-  const projectedX = corners.map(([dx]) => pivot[0] + dx);
-  const projectedY = corners.map(([, dy]) => pivot[1] + dy);
-  const minX = Math.min(...projectedX);
-  const minY = Math.min(...projectedY);
+  function bounds(fromX, toX, fromY, toY, padding) {
+    const corners = [fromY - padding, toY + padding].flatMap((at) => {
+      const dy = at - pivot[1];
+      const distance = 1 + dy * perspective;
+      return [fromX - padding, toX + padding].map((x) => [pivot[0] + (x - pivot[0]) / distance, pivot[1] + projectY(dy)]);
+    });
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    return [minX, minY, Math.max(...xs) - minX, Math.max(...ys) - minY];
+  }
+  for (const line of lines) {
+    line.top += top;
+    line.offset = left + (maxWidth - line.width) * (alignOffset[line.alignment] ?? (align + 1) / 2);
+  }
   let lensCanvas;
 
   function paintLens(ctx, line, offset, baseline, visible, center, radius, amount) {
@@ -326,38 +379,35 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
   return {
     x, y, rotation, fontSize,
     pivot,
-    wipe: [minX, minY, Math.max(...projectedX) - minX, Math.max(...projectedY) - minY],
-    roll(progress, mode, intensity) {
-      const first = top - pivot[1];
-      const last = first + blockHeight;
+    wipe: uniform ? [-width * 0.415, -height / 2, width * 0.83, height] : bounds(left, left + maxWidth, top, top + blockHeight, pad),
+    ...(uniform && { inkBounds: [left, top, maxWidth, blockHeight] }),
+    rows: splitRows ? lines.map((line) => ({ paragraph: line.paragraph, visible: line.parts.some(({ text }) => text.trim()), fontSize: line.size,
+      bounds: bounds(line.offset, line.offset + line.renderWidth, line.top, line.top + line.height, uniform ? 0 : line.size * 0.16) })) : undefined,
+    roll(progress, mode, intensity, from = 0, to = lines.length) {
+      const first = lines[from].top - pivot[1];
+      const last = lines[to - 1].top + lines[to - 1].height - pivot[1];
       const padding = (intensity - 1) * fontSize;
-      const from = mode === 'out' ? projectY(last) : visibleBottom + padding;
-      const to = mode === 'in' ? projectY(first) : visibleTop - padding;
+      const start = mode === 'out' ? projectY(last) : visibleBottom + padding;
+      const end = mode === 'in' ? projectY(first) : visibleTop - padding;
       // Follow the visible part of the list across the frame while moving every line in the same tilted plane.
-      const reference = mode === 'in' ? first : mode === 'out' ? last : first + blockHeight * progress;
-      return toPlaneY(from + (to - from) * progress) - reference;
+      const reference = mode === 'in' ? first : mode === 'out' ? last : first + (last - first) * progress;
+      return toPlaneY(start + (end - start) * progress) - reference;
     },
-    draw(progress, middle, motion, options, scrollOffset = 0, target = ctx) {
+    draw(middle, motion, options, scrollOffset = 0, target = ctx, typewriter, first = 0, last = lines.length) {
       const ctx = target;
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      let visible = data.effect === 'type' ? Math.floor(progress * count) : count;
-      let lineTop = top;
+      ctx.textBaseline = uniform ? 'middle' : 'alphabetic';
       const envelope = Math.sin(Math.PI * motion) ** 0.7;
       const intensity = (options?.intensity ?? 100) / 100;
       const span = options?.detail ?? 4;
       const travel = motion * (count + 2 * span) - span;
-      for (const [index, line] of lines.entries()) {
-        if (visible <= 0) return;
-        const baseline = lineTop + line.ascent;
+      for (let index = first; index < last; index++) {
+        const line = lines[index];
+        const baseline = line.top + line.ascent;
         const delta = baseline + scrollOffset - pivot[1];
         const distance = 1 + delta * perspective;
         const projected = pivot[1] + delta * foreshorten / distance;
-        lineTop += line.height;
-        if (scrolling && (distance <= 0 || delta + line.height < planeTop || delta - line.height > planeBottom)) {
-          visible -= line.glyphCount;
-          continue;
-        }
+        if (scrolling && (distance <= 0 || delta + line.height < planeTop || delta - line.height > planeBottom)) continue;
         ctx.save();
         if (tilt || scrollOffset) {
           ctx.translate(pivot[0], projected);
@@ -370,17 +420,21 @@ export function layoutCaption(ctx, data, width, height, scrolling = false, scrol
           ctx.shadowBlur = line.size * 0.42 * strength;
           ctx.scale(1 + 0.10 * strength, 1);
         }
-        const offset = left + (maxWidth - line.width) * (alignOffset[line.alignment] ?? (align + 1) / 2);
+        const { offset } = line;
         const advance = line.renderWidth / Math.max(1, line.glyphCount);
         const center = offset + (travel - line.start + 0.5) * advance;
         const radius = span * advance;
         const withinLens = middle === 'lens' && envelope > 0.001 && radius >= 1
           && center + radius > offset && center - radius < offset + line.renderWidth;
-        if (withinLens) paintLens(ctx, line, offset, baseline, visible, center, radius, intensity * envelope * 0.55);
+        const visible = line.glyphCount;
+        if (typewriter) paintTypewriterLine(ctx, typewriter, count, {
+          start: line.start, count: visible, left: offset, width: line.renderWidth,
+          top: baseline - line.ascent, height: line.height, boundary: (index) => glyphBoundary(ctx, line, index),
+        }, () => paintLine(ctx, line, offset, baseline, visible));
+        else if (withinLens) paintLens(ctx, line, offset, baseline, visible, center, radius, intensity * envelope * 0.55);
         else if (middle === 'wave') paintWave(ctx, line, offset, baseline, visible, motion, intensity, envelope, span);
         else paintLine(ctx, line, offset, baseline, visible);
         if (middle === 'shimmer' && radius > 0) paintShimmer(ctx, line, offset, baseline, visible, center, radius, intensity, envelope, motion);
-        visible -= line.glyphCount;
         ctx.restore();
       }
     },

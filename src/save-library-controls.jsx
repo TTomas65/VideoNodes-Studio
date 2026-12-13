@@ -22,7 +22,7 @@ export function LibraryImport({ kinds, onRefresh, foldersOnly = false, matches =
       const entries = await importLibraryFiles(files);
       onRefresh?.();
       const count = entries.filter((entry) => (!kinds || kinds.includes(entry.kind)) && matches(entry)).length;
-      setNotice(count ? message('Beolvasott találatok száma: {0}', count) : message('A kiválasztott fájlok között nincs ide illő VideoNodes-mentés.'));
+      setNotice(count ? message('Beolvasott találatok száma: {0}', count) : message('A kiválasztott fájlok között nincs ide illő VideoNodes Studio-mentés.'));
     } catch {
       setNotice(message('A böngésző nem tudta eltárolni a beolvasott fájlokat.'));
     } finally {

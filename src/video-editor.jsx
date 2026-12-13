@@ -14,6 +14,8 @@ import { audioPort, scenePort, transitionPort } from './project';
 import { changeClipTiming, makeTimeline, maxSceneSeconds, readTimelineEdits, sceneAt } from './timeline';
 import { transitionEffects } from './transitions';
 import { useTimelineAudio } from './timeline-audio';
+import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
+import { tickLabel } from './timeline-ruler';
 import './video-editor.css';
 
 const seconds = (value) => t("{0} mp", formatNumber(value, { maximumFractionDigits: 3 }));
@@ -27,31 +29,30 @@ function timecode(time, fps) {
   return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60, frames % fps].map(pad).join(':');
 }
 
-function tickLabel(time, step) {
-  const minutes = Math.floor(time / 60 + 1e-7);
-  const rest = time - minutes * 60;
-  const digits = step >= 1 ? 0 : Math.ceil(-Math.log10(step));
-  return `${pad(minutes)}:${formatNumber(rest, { minimumIntegerDigits: 2, minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-}
-
 function posterFrame(scene, fps) {
-  if (!scene?.text) return 0;
+  if (!scene?.text) return scene ? scene.start / fps : 0;
   const end = Math.min(scene.contentEnd, scene.transition?.start ?? scene.contentEnd);
   const frame = scene.start + Math.round(captionPosterTime(scene.text, scene.timing) * fps);
   return Math.max(scene.start, Math.min(frame, end - 1)) / fps;
 }
 
+function compositionPoster(scene, fps) {
+  if (!scene?.composition) return null;
+  return { scenes: [{ ...scene, transition: null }], fps, frameCount: scene.end };
+}
+
 function buildTracks({ inputs, timeline, background }) {
-  const ready = new Map(timeline.scenes.filter(({ text }) => text).map((scene) => [scene.port, scene]));
+  const ready = new Map(timeline.scenes.filter(({ text, composition }) => text || composition).map((scene) => [scene.port, scene]));
   const movable = new Set(timeline.scenes.flatMap((scene, index) => timeline.scenes[index - 1]?.transition ? [scene.port] : []));
   const tracks = [];
   const videos = [];
   const fps = timeline.fps;
-  for (const [port, { text, sourceId, background: localBackground, transition, cardNames }] of inputs.entries()) {
+  for (const [port, { text, composition, sourceId, background: localBackground, transition, cardNames }] of inputs.entries()) {
     const scene = ready.get(port);
-    if (text) {
+    if (text || composition) {
       const label = scenePort(port).label;
-      const video = { kind: 'video', port, sourceId, label, name: cardNames?.split(' + ').map((name) => t(name)).join(' + '), text, background: localBackground ?? background, scene,
+      const video = { kind: 'video', port, sourceId, label, name: cardNames?.split(' + ').map((name) => t(name)).join(' + '), text,
+        composition, poster: compositionPoster(scene, fps), background: localBackground ?? background, scene,
         ...(scene && { start: scene.start / fps, end: scene.end / fps, hold: (scene.end - scene.contentEnd) / fps,
           movable: movable.has(port) }) };
       tracks.push(video);
@@ -338,9 +339,9 @@ function VideoTimeline({ model, plan, settings, time, selected, selectedAudio, o
   </div>;
 }
 
-export default function VideoEditor({ settings, plan, onClose, onEditSource, onSceneDuration, onTimelineEdits, onAudioEdits }) {
+export default function VideoEditor({ settings, plan, onClose, onEditSource, onSceneDuration, onTimelineEdits, onAudioEdits, onPreviewPlaying }) {
   const dialog = useRef(null);
-  const sourceToEdit = useRef(null);
+  const editorSize = useEditorSize();
   const title = useId();
   const { timeline } = plan;
   const language = useLanguage();
@@ -367,6 +368,11 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
   const canSplit = Boolean(audioClip && splitAudioClip(audioClip, splitAt, ''));
 
   useEffect(() => { dialog.current.showModal(); }, []);
+  useEffect(() => {
+    if (!playback.playing) return;
+    onPreviewPlaying?.(true);
+    return () => onPreviewPlaying?.(false);
+  }, [playback.playing, onPreviewPlaying]);
 
   function seek(value) {
     setShowPoster(false);
@@ -412,16 +418,8 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
     playback.toggle();
   }
 
-  function editSource(id) {
-    sourceToEdit.current = id;
-    dialog.current.close();
-  }
-
-  return createPortal(<dialog ref={dialog} className="video-editor-dialog" aria-labelledby={title}
-    onClose={() => {
-      onClose();
-      if (sourceToEdit.current) onEditSource(sourceToEdit.current);
-    }} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => {
+  return createPortal(<dialog ref={dialog} className="video-editor-dialog" aria-labelledby={title} data-editor-expanded={editorSize.expanded}
+    onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === 'Delete' && audioClip && !event.target.closest('input, textarea, select, [contenteditable]')) {
         event.preventDefault();
@@ -434,8 +432,9 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
     }}>
     <header className="video-editor-header">
       <span className="video-editor-icon"><Clapperboard size={20} /></span>
-      <h2 id={title}>{t("Videók szerkesztése")}</h2>
+      <EditorHeading id={title}>{t("Videók szerkesztése")}</EditorHeading>
       <span className="video-editor-format">{settings.resolution.replace('x', ' × ')} <span>·</span> {fps} fps</span>
+      <EditorSizeButton size={editorSize} />
       <IconButton icon={X} label={t("Videószerkesztő bezárása")} onClick={() => dialog.current.close()} />
     </header>
     <div className="video-editor-scroll">
@@ -455,9 +454,9 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
           onFade={(key, length) => replaceAudioClip([setAudioFade(audioClip, key, length)])}
           onClose={() => setSelectedAudio(null)} />}
         <section className="video-editor-monitor" aria-label={t("Videó előnézete")}>
-          <div className="video-editor-panel-bar"><h3>{t("Előnézet")}</h3><span>{shown?.text ? scenePort(shown.port).label : shown ? t("Háttér") : ''}</span></div>
+          <div className="video-editor-panel-bar"><h3>{t("Előnézet")}</h3><span>{shown?.text || shown?.composition ? scenePort(shown.port).label : shown ? t("Háttér") : ''}</span></div>
           <div className="video-editor-screen">
-            {timeline.frameCount ? <Preview timeline={timeline} settings={settings} time={position} size={1024} label={t("Videó-idővonal előnézete")} />
+            {timeline.frameCount ? <Preview timeline={timeline} settings={settings} time={position} playing={playback.playing} size={1024} label={t("Videó-idővonal előnézete")} />
               : <div className="video-editor-empty"><Film size={25} /><span>{t("Köss be egy jelenetet az előnézethez.")}</span></div>}
             {duration > 0 && showPoster && <button type="button" className="video-editor-overlay-play" aria-label={t("Előnézet lejátszása")} onClick={togglePlayback}><Play size={24} fill="currentColor" /></button>}
           </div>
@@ -476,16 +475,17 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
           <div className="video-editor-panel-bar"><h3>{t("Bekötött jelenetek")}</h3><span>{videos.length}</span></div>
           <div className="video-media-library">
             <div className="video-media-grid">
-              {videos.map(({ port, sourceId, label, name, text, background, scene }) => <div className="video-media-entry" key={port}>
+              {videos.map(({ port, sourceId, label, name, text, composition, poster, background, scene }) => <div className="video-media-entry" key={port}>
                 <button className="video-media-item" type="button" aria-label={t("{0} kiválasztása", label)} aria-pressed={selected?.port === port}
                   title={name} onClick={() => select(port, scene?.start / fps || 0)} onDoubleClick={() => playFrom(port, scene)}>
                   <div className="video-media-thumbnail" aria-hidden="true">
-                    <Preview text={text} background={background} settings={settings} duration={scene && (scene.contentEnd - scene.start) / fps} time={captionPosterTime(text)} size={176} />
-                    <span>{seconds(captionDuration(text?.text.trim() ? text : null))}</span>
+                    <Preview text={text} timeline={poster} background={background} settings={settings}
+                      duration={scene && (scene.contentEnd - scene.start) / fps} time={composition ? posterFrame(scene, fps) : captionPosterTime(text)} size={176} snapshot />
+                    <span>{seconds(composition?.duration ?? captionDuration(text?.text.trim() ? text : null))}</span>
                   </div>
                   <strong>{label.toLocaleUpperCase(locale())}</strong><span className="video-media-title">{name}</span>
                 </button>
-                <EditSourceButton label={label} sourceId={sourceId} onEdit={editSource} />
+                <EditSourceButton label={label} sourceId={sourceId} onEdit={onEditSource} />
               </div>)}
               {!videos.length && <p className="video-media-empty">{t("A jelenetbemenetekhez kötött feliratok itt jelennek meg.")}</p>}
             </div>
@@ -495,15 +495,15 @@ export default function VideoEditor({ settings, plan, onClose, onEditSource, onS
                 <span className="video-source-icon"><Icon size={15} /></span>
                 <div className="video-source-name"><strong title={title}>{title.toLocaleUpperCase(locale())}</strong><span title={subtitle}>{subtitle}</span></div>
                 <EditSourceButton label={kind === 'background' && sourceId !== plan.backgroundId ? t("{0} háttere", title) : title}
-                  sourceId={sourceId} onEdit={editSource} />
+                  sourceId={sourceId} onEdit={onEditSource} />
               </div>)}
             </section>)}
           </div>
           {selected && <div className="video-media-selection">
-            <div><strong>{selected.label}</strong><span>{seconds(captionDuration(selected.scene?.text))} {t("forrás")}</span></div>
+            <div><strong>{selected.label}</strong><span>{seconds(selected.composition?.duration ?? captionDuration(selected.scene?.text))} {t("forrás")}</span></div>
             <label className="field field-inline">{t("Minimális jelenethossz")}<Seconds label={t("{0} minimális hossza", selected.label)} value={settings.sceneDurations[selected.port]}
                 max={maxSceneSeconds} placeholder={formatNumber(captionDuration(selected.scene?.text))}
-                disabled={!selected.scene} onChange={(value) => {
+                disabled={!selected.scene || Boolean(selected.composition)} onChange={(value) => {
                   if (value !== settings.sceneDurations[selected.port]) onSceneDuration(selected.port, value);
                 }} />
             </label>

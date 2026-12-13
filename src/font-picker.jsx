@@ -112,7 +112,7 @@ function FontOptions({ value, selectedValue, onChoose, search }) {
       <div className="font-source" role="group" aria-label={t("Betűkészlet forrása")}>
         <button type="button" className="button" aria-pressed={source === 'google'} onClick={() => switchSource('google')}>Google Fonts</button>
         <button type="button" className="button" aria-pressed={source === 'local'} disabled={!localAvailable}
-          title={localAvailable ? undefined : t("A gépen telepített betűk helyben futtatott VideoNodes-ban érhetők el.")}
+          title={localAvailable ? undefined : t("A gépen telepített betűk a helyben futtatott VideoNodes Studio alkalmazásban érhetők el.")}
           onClick={() => switchSource('local')}>{t("Gépen telepített")}</button>
       </div>
       <label className="font-search"><Search size={15} /><input ref={search} type="search" aria-label={t("Betűtípus keresése")}

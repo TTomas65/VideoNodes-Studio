@@ -1,9 +1,9 @@
 import { countLabel, formatNumber, locale, t } from './i18n';
-import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
-import { Clapperboard, Cog, Download, Eye, FastForward, Image, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Trash2, Type, X } from 'lucide-react';
-import { audioPort, backgroundPort, cardMaxWidth, cardWidths, defaults, formats, label, linkedBackground, maxProjectMediaData, minCardWidths, outgoingRender, projectMediaSize, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
+import { Box, Clapperboard, Cog, Download, Eye, FastForward, Image, Images, Layers3, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Type, X } from 'lucide-react';
+import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, label, layerConnections, linkedBackground, maxProjectMediaData, minCardWidths, outgoingRender, projectMediaSize, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
 import { BackgroundLibraryDialog } from './background-library-dialog';
@@ -14,8 +14,9 @@ import { loadCaptionFonts } from './caption-fonts';
 import { Preview } from './preview';
 import { makeTimeline } from './timeline';
 import { maxTransitionSeconds, transitionEffects } from './transitions';
-import { maxCaptionLength, rebaseCaptionAlignments, rebaseTextRuns } from './caption-format';
-import { captionDuration, captionPhases, captionPosterTime, captionTiming, entranceEffects, maxPhaseSeconds, phaseFor, phasePatch } from './caption-motion';
+import { maxCaptionLength, rebaseCaptionAlignments, rebaseCaptionLines, rebaseTextRuns } from './caption-format';
+import { CaptionLineFields } from './caption-line-fields';
+import { captionDuration, captionEffects, captionPhases, captionPosterTime, captionTiming, hasSequentialCaptionLines, maxPhaseSeconds, phaseFor, phasePatch } from './caption-motion';
 import { orthogonalEdge } from './graph-layout';
 import { RangeInput } from './range-input';
 import { SignalSpark } from './signal-spark';
@@ -23,16 +24,29 @@ import { usePlaybackFocus } from './playback';
 import { useTimelineAudio } from './timeline-audio';
 import { cardCapabilityIssue } from './browser-capabilities';
 import { CapabilityWarning } from './system-diagnostics';
+import { selectedAiImage } from './ai-image-settings';
+import { layerPort } from './layer-composition';
+import { mediaMotionEffects } from './media-motion';
+import { maxText3DLength, surfaces3D } from './text3d-settings';
+import { text3DDuration } from './text3d-motion.js';
+import { fontName } from './caption-fonts';
 
 const TransitionDialog = lazy(() => import('./transition-dialog'));
 const CaptionEditor = lazy(() => import('./caption-editor'));
+const Text3DEditor = lazy(() => import('./text3d-editor'));
+const Text3DPreview = lazy(() => import('./text3d-preview'));
+const TimelinePreviewDialog = lazy(() => import('./timeline-preview-dialog'));
 const VideoEditor = lazy(() => import('./video-editor'));
 const AudioEditor = lazy(() => import('./audio-editor'));
 const CardTemplateDialog = lazy(() => import('./card-template-dialog'));
+const TextLibraryDialog = lazy(() => import('./text-library-dialog').then(({ TextLibraryDialog }) => ({ default: TextLibraryDialog })));
+const AiImageEditor = lazy(() => import('./ai-image-editor').then(({ AiImageEditor }) => ({ default: AiImageEditor })));
+const LayerEditor = lazy(() => import('./layer-editor'));
+const MediaMotionEditor = lazy(() => import('./media-motion-editor'));
 
 export const GraphContext = createContext(null);
-export const typeIcons = { text: Type, background: Image, transition: Shuffle, audio: Music2, render: Cog, video: Clapperboard };
-export const descriptions = { text: 'Címek és animációk', background: 'Kép és színátmenet', transition: 'Jelenetváltási effektek', audio: 'Hangfájl feltöltése', render: 'MP4 és WebM videó', video: 'Előnézet és lejátszás' };
+export const typeIcons = { text: Type, text3d: Box, background: Image, aiImage: Sparkles, layerEditor: Layers3, mediaMotion: Images, transition: Shuffle, audio: Music2, render: Cog, video: Clapperboard };
+export const descriptions = { text: 'Címek és animációk', text3d: 'Térbeli feliratok és animációk', background: 'Kép és színátmenet', aiImage: 'AI-képek és referenciaképek', layerEditor: 'Szerkeszthető média- és kártyarétegek', mediaMotion: 'Médiaanimációk sablonokból', transition: 'Jelenetváltási effektek', audio: 'Hangfájl feltöltése', render: 'MP4 és WebM videó', video: 'Előnézet és lejátszás' };
 
 export function NodeIcon({ type }) {
   const Icon = typeIcons[type];
@@ -40,21 +54,22 @@ export function NodeIcon({ type }) {
 }
 
 function ChromeIcon({ type }) {
-  return <span className={`chrome-icon chrome-${type}`} aria-hidden="true"><span /><span /><span /></span>;
+  return <span className={`chrome-icon chrome-${isCompositionCard(type) ? 'video' : type === 'text3d' ? 'text' : type}`} aria-hidden="true"><span /><span /><span /></span>;
 }
 
-function Card({ id, type, selected, children, input, output, ports, videoFormat, renderAudio }) {
-  const { deleteNode, resizeNode, nodes, edges, capabilities, setEditorNodeId, applyCardTemplate } = useContext(GraphContext);
+function Card({ id, type, selected, children, input, output, ports, videoFormat, renderAudio, onOpenLibrary }) {
+  const { deleteNode, resizeNode, nodes, edges, capabilities, applyCardTemplate } = useContext(GraphContext);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const incoming = new Set(edges.filter((edge) => edge.target === id).map((edge) => edge.targetHandle ?? null));
   const outgoing = edges.some((edge) => edge.source === id);
-  const inputHandle = type === 'text' ? backgroundPort : null;
-  const inputName = type === 'text' ? t("Háttér") : input;
-  const inputPort = (handle, name, position = Position.Left, style = handle === backgroundPort ? 'port-background' : '') =>
+  const captionType = type === 'text' || type === 'text3d';
+  const inputHandle = captionType ? backgroundPort : type === 'background' ? backgroundImagePort : null;
+  const inputName = captionType ? t("Háttér") : input;
+  const inputPort = (handle, name, position = Position.Left, style = handle === backgroundPort || handle === backgroundImagePort ? 'port-background' : '') =>
     <span className={`port ${position === Position.Left ? 'port-in' : 'port-out'} ${type === 'video' ? 'blue' : style}`}>
     <Handle type="target" id={handle} position={position} title={name} className={incoming.has(handle) ? 'is-wired' : ''} />{name}
   </span>;
-  const outputStyle = { render: 'blue', background: 'port-background', transition: 'port-transition', audio: 'port-audio' }[type] ?? '';
+  const outputStyle = { render: 'blue', layerEditor: 'blue', mediaMotion: 'blue', background: 'port-background', aiImage: 'port-background', transition: 'port-transition', audio: 'port-audio' }[type] ?? '';
   const outputPort = output && <span className={`port port-out ${outputStyle}`}>{output}<Handle type="source" position={Position.Right} title={output} className={outgoing ? 'is-wired' : ''} /></span>;
   const minWidth = minCardWidths[type];
   const maxWidth = cardMaxWidth(type);
@@ -64,8 +79,9 @@ function Card({ id, type, selected, children, input, output, ports, videoFormat,
   const compatibility = cardCapabilityIssue(type, node?.data, capabilities, { videoFormat, renderAudio });
   return <article className={`node-card node-${type}${selected ? ' is-selected' : ''}`} aria-label={t(label[type])}>
     <header className="node-header"><ChromeIcon type={type} /><strong>{t(label[type])}</strong>
-      <button type="button" className="icon-button node-close nodrag" title={t('Kártyasablonok')} aria-label={t('Kártyasablonok')} aria-haspopup="dialog"
-        onClick={() => type === 'text' ? setEditorNodeId(id) : setTemplatesOpen(true)}><Library size={15} /></button>
+      <button type="button" className="icon-button node-close nodrag" title={t('Kártyasablonok')}
+        aria-label={t('Kártyasablonok')} aria-haspopup="dialog"
+        onClick={onOpenLibrary ?? (() => setTemplatesOpen(true))}><Library size={15} /></button>
       <button type="button" className="icon-button node-close nodrag" title={t("{0} törlése", t(label[type]))} aria-label={t("{0} törlése", t(label[type]))} onClick={() => deleteNode(id)}><X size={15} /></button>
     </header>
     {templatesOpen && node && (type === 'background'
@@ -92,14 +108,16 @@ function Card({ id, type, selected, children, input, output, ports, videoFormat,
 }
 
 function TextNode({ id, data, selected, width }) {
-  const { updateNode, resizeNode, nodes, edges, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
+  const { updateNode, nodes, edges, editorNodeId, setEditorNodeId, closeNodeEditor, applyCardTemplate } = useContext(GraphContext);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [extensionsOpen, setExtensionsOpen] = useState(false);
   const editorOpen = editorNodeId === id;
   const set = (key, value) => updateNode(id, key, value);
-  const showingPreview = previewOpen || editorOpen;
+  const showingPreview = previewOpen || editorOpen || extensionsOpen;
   const linkedRender = showingPreview ? outgoingRender(id, nodes, edges) : undefined;
   const background = showingPreview ? linkedBackground(id, nodes, edges) ?? linkedBackground(linkedRender?.id, nodes, edges) : undefined;
   const settings = linkedRender?.data ?? defaults.render;
+  const sequential = hasSequentialCaptionLines(data);
   const editPhase = (phase, patch) => {
     for (const [key, value] of Object.entries(phasePatch(data, phase, patch))) set(key, value);
   };
@@ -113,10 +131,12 @@ function TextNode({ id, data, selected, width }) {
       const alignments = rebaseCaptionAlignments(data.text, text, data.alignments);
       set('alignments', Object.keys(alignments).length ? alignments : undefined);
     }
+    if (data.lineSpacing) set('lineSpacing', rebaseCaptionLines(data.text, text, data.lineSpacing));
     set('text', text);
   }
 
-  return <Card id={id} type="text" selected={selected} output={t("Szöveg")}>
+  const cardWidth = width ?? cardWidths.text;
+  return <Card id={id} type="text" selected={selected} output={t("Szöveg")} onOpenLibrary={() => setExtensionsOpen(true)}>
     <label className="field">{t("Tartalom")}<textarea rows={2} maxLength={maxCaptionLength} value={data.text} placeholder={t("Írd be a szöveget…")} onChange={(event) => setText(event.target.value)} /></label>
     <div className="fields-two text-style-fields">
       <label className="field">{t("Betűtípus")}<FontPicker value={data.font} onChange={(font) => set('font', font)} /></label>
@@ -124,12 +144,12 @@ function TextNode({ id, data, selected, width }) {
     </div>
     <div className="field-divider" />
     <div className="caption-phase-fields">
-      {Object.entries(captionPhases).map(([phase, { label, effects }]) => {
+      {Object.entries(captionPhases).filter(([phase]) => !sequential || phase === 'entrance').map(([phase, { label }]) => {
         const { effect, seconds, totalSeconds } = phaseFor(data, phase);
-        return <div className="caption-phase-field" key={phase}>
+        return <Fragment key={phase}><div className="caption-phase-field">
           <label className="field">{t(label)}<Select aria-label={t(label)} value={effect}
             onChange={(event) => editPhase(phase, { effect: event.target.value })}>
-            {Object.entries(effects).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
+            {Object.entries(captionEffects(phase, data.extensions)).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
           </Select></label>
           <Seconds label={t("{0} időtartama", t(label))} value={seconds} max={maxPhaseSeconds} min={effect === 'none' ? 0 : 0.1}
             disabled={effect === 'none'} onChange={(next) => editPhase(phase, { seconds: next })} />
@@ -137,9 +157,17 @@ function TextNode({ id, data, selected, width }) {
               title={t("Az effekt ideje és az utána következő mozdulatlan szakasz együtt.")}
               onChange={(next) => editPhase(phase, { totalSeconds: next })} />
           </label>}
-        </div>;
+        </div>
+          {phase === 'entrance' && <CaptionLineFields value={data.linePresentation} extensions={data.extensions} onChange={(value) => set('linePresentation', value)} />}
+        </Fragment>;
       })}
     </div>
+    {extensionsOpen && <Suspense fallback={null}><TextLibraryDialog operation="extensions" caption={data} width={cardWidth}
+      settings={settings} onClose={() => setExtensionsOpen(false)}
+      onApply={async (entry) => {
+        const { applyTextExtension } = await import('./text-presets');
+        applyCardTemplate(id, readTextSettings(applyTextExtension(entry.data, data)), cardWidth);
+      }} /></Suspense>}
     <div className="node-dialog-actions">
       <button type="button" className="button" aria-haspopup="dialog" disabled={!data.text.trim()} onClick={() => setPreviewOpen(true)}>
         <Eye size={15} /> {t("Előnézet")}</button>
@@ -147,24 +175,78 @@ function TextNode({ id, data, selected, width }) {
     </div>
     {previewOpen && <TextPreviewDialog text={data} settings={settings} background={background} onClose={() => setPreviewOpen(false)} />}
     {editorOpen && <Suspense fallback={null}>
-      <CaptionEditor text={data} width={width ?? cardWidths.text} settings={settings} background={background}
-        onClose={() => closeNodeEditor(id)} onApply={(caption, nextWidth) => {
-        const next = readTextSettings(caption);
-        for (const key of new Set([...Object.keys(data), ...Object.keys(next)])) set(key, next[key]);
-        resizeNode(id, nextWidth);
-      }} />
+      <CaptionEditor text={data} width={cardWidth} settings={settings} background={background}
+        onClose={() => closeNodeEditor(id)}
+        onApply={(caption, nextWidth) => applyCardTemplate(id, readTextSettings(caption), nextWidth)} />
     </Suspense>}
+  </Card>;
+}
+
+function Text3DNode({ id, data, selected, width }) {
+  const { nodes, edges, editorNodeId, setEditorNodeId, closeNodeEditor, applyCardTemplate, updateNode } = useContext(GraphContext);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const editing = editorNodeId === id;
+  const showing = editing || previewOpen;
+  const renderer = showing ? outgoingRender(id, nodes, edges) : null;
+  const background = showing ? linkedBackground(id, nodes, edges) ?? linkedBackground(renderer?.id, nodes, edges) : undefined;
+  function setText(text) {
+    updateNode(id, 'runs', rebaseTextRuns(data.text, text, data.runs));
+    updateNode(id, 'alignments', rebaseCaptionAlignments(data.text, text, data.alignments));
+    updateNode(id, 'lineSpacing', rebaseCaptionLines(data.text, text, data.lineSpacing));
+    updateNode(id, 'text', text);
+  }
+  return <Card id={id} type="text3d" selected={selected} output={t('3D szöveg')}>
+    <label className="field">{t('Szöveg')}<textarea rows={2} maxLength={maxText3DLength} value={data.text}
+      onChange={(event) => setText(event.target.value.replace(/\r\n?/g, '\n'))} /></label>
+    <div className="background-summary">
+      <span>{data.fontFile?.name ?? fontName(data.font)} · {t(surfaces3D[data.shape.face].label)}</span>
+      <span>{t('{0} mp', formatNumber(text3DDuration(data), { maximumFractionDigits: 2 }))}</span>
+    </div>
+    <div className="node-dialog-actions">
+      <button className="button" type="button" aria-haspopup="dialog" disabled={!data.text.trim()} onClick={() => setPreviewOpen(true)}>
+        <Eye size={15} />{t('Előnézet')}
+      </button>
+      <button className="button" type="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}>
+        <Box size={15} />{t('3D szöveg szerkesztése')}
+      </button>
+    </div>
+    {previewOpen && <Suspense fallback={null}><Text3DPreview id={id} data={data} settings={renderer?.data ?? defaults.render}
+      background={background} onClose={() => setPreviewOpen(false)} /></Suspense>}
+    {editing && <Suspense fallback={null}><Text3DEditor id={id} data={data} width={width ?? cardWidths.text3d} settings={renderer?.data ?? defaults.render}
+      background={background} onApply={(state, nextWidth) => applyCardTemplate(id, state, nextWidth)} onClose={() => closeNodeEditor(id)} /></Suspense>}
   </Card>;
 }
 
 function BackgroundNode({ id, data, selected, width }) {
   const { nodes, edges, capabilities, updateNode, updateImage, applyCardTemplate, editorNodeId, setEditorNodeId, closeNodeEditor } = useContext(GraphContext);
+  const updateInternals = useUpdateNodeInternals();
+  const imageMode = data.mode === 'image';
+  const source = imageMode ? upstream(id, nodes, edges, backgroundImagePort) : undefined;
+  const linkedImage = source?.type === 'aiImage' ? selectedAiImage(source.data) : undefined;
+  const underlay = source?.type === 'background' ? backgroundFromSource(source, nodes, edges) : undefined;
   const settings = outgoingRender(id, nodes, edges)?.data ?? defaults.render;
-  return <Card id={id} type="background" selected={selected} output={t("Háttér")}>
-    <BackgroundFields data={data} settings={settings} capabilities={capabilities} set={(key, value) => updateNode(id, key, value)} onImage={(image, options) => updateImage(id, image, options)}
+  useLayoutEffect(() => { updateInternals(id); }, [id, imageMode, updateInternals]);
+  return <Card id={id} type="background" selected={selected} input={imageMode ? t('Kép / háttér') : undefined} output={t("Háttér")}>
+    <BackgroundFields data={data} linkedImage={linkedImage} underlay={underlay} settings={settings} capabilities={capabilities} set={(key, value) => updateNode(id, key, value)} onImage={(image, options) => updateImage(id, image, options)}
       editing={editorNodeId === id} onEdit={() => setEditorNodeId(id)} onApply={(next) => {
       if (next !== data) applyCardTemplate(id, next, width ?? cardWidths.background);
     }} onClose={() => closeNodeEditor(id)} />
+  </Card>;
+}
+
+function AiImageNode({ id, data, selected, width }) {
+  const { editorNodeId, setEditorNodeId, closeNodeEditor, applyCardTemplate } = useContext(GraphContext);
+  const image = selectedAiImage(data);
+  return <Card id={id} type="aiImage" selected={selected} output={t('Kép')}>
+    <div className="ai-image-node-thumbnail">
+      {image ? <img src={image.src} alt={image.name} draggable={false} /> : <Sparkles size={26} aria-hidden="true" />}
+    </div>
+    <div className="ai-image-node-summary" title={image?.name}>{image?.name || t('Még nincs generált kép.')}</div>
+    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}>
+      <Sparkles size={15} /> {t('Képek generálása')}
+    </button>
+    {editorNodeId === id && <Suspense fallback={null}><AiImageEditor data={data}
+      onChange={(next) => applyCardTemplate(id, next, width ?? cardWidths.aiImage)} onClose={() => closeNodeEditor(id)} /></Suspense>}
   </Card>;
 }
 
@@ -221,13 +303,76 @@ function PortAdder({ label, onClick }) {
   return <div className="port-adder nodrag"><button type="button" className="icon-button" aria-label={label} title={label} onClick={onClick}><Plus size={13} /></button></div>;
 }
 
+function LayerEditorNode({ id, type, data, selected }) {
+  const { nodes, edges, editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, updateNode, deleteEdge,
+    reportPreviewSignals, activeSignals, capabilities } = useContext(GraphContext);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const updateInternals = useUpdateNodeInternals();
+  const motion = type === 'mediaMotion';
+  const connections = useMemo(() => layerConnections(id, nodes, edges), [id, nodes, edges]);
+  const sources = useMemo(() => connections.filter(Boolean), [connections]);
+  const composition = editorComposition({ id, type, data }, nodes, edges);
+  const render = motion ? outgoingRender(id, nodes, edges) : null;
+  const resolution = render?.data.resolution ?? defaults.render.resolution;
+  const fps = render?.data.fps ?? defaults.render.fps;
+  const settings = useMemo(() => ({ ...defaults.render, resolution, fps }), [resolution, fps]);
+  const timeline = useMemo(() => previewOpen ? makeTimeline([{ composition }], settings) : null, [previewOpen, composition, settings]);
+  const reportPlayback = useCallback((playing) => {
+    reportPreviewSignals(`preview:${id}`, playing ? new Set(editorSignalEdges(id, composition, edges)) : null);
+  }, [reportPreviewSignals, id, composition, edges]);
+  const transmitting = edges.some(({ source, id: edgeId }) => source === id && activeSignals.has(edgeId));
+  useLayoutEffect(() => updateInternals(id), [id, data.ports, updateInternals]);
+  return <Card id={id} type={type} selected={selected} output={t('Kompozíció')} ports={(inputPort, outputPort) => <>
+    {connections.map((connection, index) => {
+      const port = layerPort(index);
+      const name = t('Bemenet {0}', String(index + 1).padStart(2, '0'));
+      const kind = connection?.kind;
+      return <div key={port} className="port-row secondary-port">
+        {inputPort(port, name, Position.Left, kind === 'mediaMotion' ? 'blue' : kind === 'background' ? 'port-background'
+          : kind === 'audio' ? 'port-audio' : kind === 'transition' ? 'port-transition' : '')}
+        {(kind || index < 3) && <small className="layer-port-kind">{t(label[kind ?? ['background', 'text', motion ? 'text3d' : 'audio'][index]])}</small>}
+      </div>;
+    })}
+    {data.ports < 100 && <PortAdder label={t('Rétegbemenet hozzáadása')} onClick={() => updateNode(id, 'ports', data.ports + 1)} />}
+    <div className="port-row secondary-port">
+      {transmitting ? <span className="layer-output-active">{t('Kompozíció továbbítása')}</span> : <span />}
+      {outputPort}
+    </div>
+  </>}>
+    <div className="background-summary render-summary">
+      <span>{countLabel(composition.layers.length, '{0} klip', '{0} klip (többes)')}</span>
+      <span>{t('{0} mp teljes hossz', formatNumber(composition.duration, { maximumFractionDigits: 2 }))}</span>
+    </div>
+    {motion && <div className="background-summary"><span>{t(mediaMotionEffects[data.effect].label)}</span></div>}
+    <div className="node-dialog-actions">
+      <button type="button" className="button" aria-haspopup="dialog" disabled={!composition.duration} onClick={() => setPreviewOpen(true)}>
+        <Eye size={15} />{t('Előnézet')}
+      </button>
+      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}>
+        {motion ? <Images size={15} /> : <Layers3 size={15} />}{t(motion ? 'Mozgásszerkesztő megnyitása' : 'Videószerkesztő megnyitása')}
+      </button>
+    </div>
+    {previewOpen && <Suspense fallback={null}><TimelinePreviewDialog title={motion ? 'Médiamozgás előnézete' : 'Videószerkesztő előnézete'} timeline={timeline}
+      loop={motion && data.effect === 'spiral'}
+      settings={settings} onPlayback={reportPlayback} onClose={() => setPreviewOpen(false)} /></Suspense>}
+    {editorNodeId === id && <Suspense fallback={null}>{motion ? <MediaMotionEditor data={data} composition={composition} settings={settings}
+      onChange={(key, value) => updateNode(id, key, value)} onPlayback={reportPlayback}
+      onDisconnect={(clip) => { const edge = edges.find(({ target, targetHandle }) => target === id && targetHandle === clip.port); if (edge) deleteEdge(edge.id); }}
+      onClose={() => closeNodeEditor(id)} /> : <LayerEditor id={id} composition={composition} sources={sources} edges={edges} capabilities={capabilities}
+      reportSignals={reportPreviewSignals} onChange={(clips) => updateNode(id, 'clips', clips)} onDisconnect={deleteEdge}
+      onEditSource={(source) => openSourceEditor(source, id)} onClose={() => closeNodeEditor(id)} />}</Suspense>}
+  </Card>;
+}
+
 function RenderNode({ id, data, selected }) {
-  const { nodes, edges, updateNode, runRender, rendering, outputs, openSourceEditor } = useContext(GraphContext);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const { nodes, edges, updateNode, runRender, rendering, outputs, editorNodeId, setEditorNodeId, closeNodeEditor, openSourceEditor, reportPreviewSignals } = useContext(GraphContext);
   const updateInternals = useUpdateNodeInternals();
   const set = (key, value) => updateNode(id, key, value);
   const active = rendering?.id === id;
   const plan = useRenderPlan(id, data, nodes, edges);
+  const reportEditorPlayback = useCallback((playing) => {
+    reportPreviewSignals(`editor:${id}`, playing ? renderSignalEdges(id, plan.timeline.scenes, edges, plan.timeline.audio) : null);
+  }, [reportPreviewSignals, id, plan, edges]);
   const { inputs, timeline: { scenes, duration } } = plan;
   const sceneProgress = active ? rendering.scenes : outputs[id]?.scenes;
   useLayoutEffect(() => updateInternals(id), [id, inputs.length, data.audioSlots.length, updateInternals]);
@@ -235,7 +380,7 @@ function RenderNode({ id, data, selected }) {
   function sceneControls(index, name) {
     const progress = sceneProgress?.[index];
     const text = inputs[index].text;
-    const total = captionDuration(text?.text.trim() ? text : null);
+    const total = inputs[index].composition?.duration ?? captionDuration(text?.text.trim() ? text : null);
     return <>
       <div className="scene-timing nodrag nowheel">
         {sceneProgress && <span className="scene-percent" aria-hidden="true">{progress === undefined ? '–' : `${progress}%`}</span>}
@@ -279,15 +424,20 @@ function RenderNode({ id, data, selected }) {
     <label className="field">{t("Kimeneti formátum")}<Select aria-label={t("Kimeneti formátum")} value={data.format} onChange={(event) => set('format', event.target.value)}>
       {Object.entries(formats).map(([key, { container, codec }]) => <option key={key} value={key}>{container} ({codec})</option>)}
     </Select></label>
+    <label className="field">{t("Kódolómotor")}<Select value={data.encoder ?? 'auto'} onChange={event => set('encoder', event.target.value)}>
+      <option value="auto">{t('Automatikus gyorsítás')}</option><option value="ffmpeg">FFmpeg · CRF</option>
+    </Select></label>
     <label className="field">{t("Renderelési minőség")}<Select aria-label={t("Renderelési minőség")} value={data.crf} onChange={(event) => set('crf', Number(event.target.value))}>
-      {qualities.map(({ crf, label: name }) => <option key={crf} value={crf}>{t(name)} (CRF {crf})</option>)}
+      {qualities.map(({ crf, label: name }) => <option key={crf} value={crf}>{t(name)}{data.encoder === 'ffmpeg' ? ` (CRF ${crf})` : ''}</option>)}
     </Select></label>
     <div className="background-summary render-summary"><span>{countLabel(scenes.length, '{0} jelenet', '{0} jelenet (többes)')}</span><span>{t('{0} mp teljes hossz', formatNumber(duration, { maximumFractionDigits: 2 }))}</span></div>
-    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorOpen(true)}><Clapperboard size={15} /> {t("Videók szerkesztése")}</button>
+    <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Clapperboard size={15} /> {t("Videók szerkesztése")}</button>
     <button type="button" className="button render-button" disabled={Boolean(rendering)} onClick={() => runRender(id)}>
       <Play size={13} fill="currentColor" /> {active ? t("{0}% · Renderelés", Math.round(rendering.progress)) : t("Renderelés indítása")}
     </button>
-    {editorOpen && <Suspense fallback={null}><VideoEditor settings={data} plan={plan} onClose={() => setEditorOpen(false)} onEditSource={openSourceEditor}
+    {editorNodeId === id && <Suspense fallback={null}><VideoEditor settings={data} plan={plan} onClose={() => closeNodeEditor(id)}
+      onEditSource={(source) => openSourceEditor(source, id)}
+      onPreviewPlaying={reportEditorPlayback}
       onTimelineEdits={(edits) => set('timelineEdits', edits)}
       onAudioEdits={(edits) => set('audioEdits', edits)}
       onSceneDuration={(port, seconds) => set('sceneDurations', data.sceneDurations.map((value, index) => index === port ? seconds : value))} /></Suspense>}
@@ -307,7 +457,7 @@ function TextPreviewDialog({ text, settings, background, onClose }) {
   const [time, setTime] = useState(0);
   const [replay, setReplay] = useState(0);
   const [fontsReady, setFontsReady] = useState(false);
-  const { duration, middleTotal, exit } = captionTiming(text);
+  const { duration, middleTotal, exit, sequence } = useMemo(() => captionTiming(text), [text]);
 
   useEffect(() => {
     dialog.current.showModal();
@@ -342,7 +492,7 @@ function TextPreviewDialog({ text, settings, background, onClose }) {
     <div className="text-preview-stage" aria-busy={!fontsReady}><Preview text={text} settings={settings} background={background} time={time} duration={duration} size={960} /></div>
     <progress className="text-preview-progress" aria-label={t("Animáció előrehaladása")} max={duration} value={time} />
     <footer>
-      <span>{middleTotal || exit ? t("Teljes előnézet") : t(entranceEffects[text.effect])} · {formatNumber(duration)} {t("mp")}</span>
+      <span>{sequence || middleTotal || exit ? t("Teljes előnézet") : t(captionEffects('entrance', text.extensions)[text.effect])} · {formatNumber(duration)} {t("mp")}</span>
       <button type="button" className="button" onClick={() => { setTime(0); setReplay((value) => value + 1); }}><RotateCcw size={14} /> {t("Újrajátszás")}</button>
     </footer>
   </dialog>, document.body);
@@ -353,8 +503,11 @@ function VideoNode({ id, data, selected, width }) {
   const render = upstream(id, nodes, edges);
   const renderId = render?.id;
   const output = render && outputs[render.id];
-  const settings = render?.data ?? defaults.render;
-  const { timeline } = useRenderPlan(renderId, settings, nodes, edges);
+  const settings = render?.type === 'render' ? render.data : defaults.render;
+  const renderPlan = useRenderPlan(renderId, settings, nodes, edges);
+  const composition = isCompositionCard(render?.type) ? editorComposition(render, nodes, edges) : null;
+  const timeline = useMemo(() => composition ? makeTimeline([{ composition }], settings) : renderPlan.timeline,
+    [composition, settings, renderPlan]);
   const duration = output?.duration ?? timeline.duration;
   const firstScene = timeline.scenes[0];
   const animationEnd = firstScene?.timing?.adaptive
@@ -385,12 +538,13 @@ function VideoNode({ id, data, selected, width }) {
 
   useEffect(() => {
     if (!previewPlaying || !renderId) return;
-    const signals = renderSignalEdges(renderId, timeline.scenes, edges, timeline.audio);
+    const signals = composition ? new Set(editorSignalEdges(renderId, composition, edges))
+      : renderSignalEdges(renderId, timeline.scenes, edges, timeline.audio);
     const videoEdge = edges.find(({ source, target }) => source === renderId && target === id);
     if (videoEdge) signals.add(videoEdge.id);
     reportPreviewSignals(id, signals);
     return () => reportPreviewSignals(id, null);
-  }, [previewPlaying, renderId, timeline, edges, id, reportPreviewSignals]);
+  }, [previewPlaying, renderId, timeline, composition, edges, id, reportPreviewSignals]);
 
   useEffect(() => {
     if (!previewPlaying) return;
@@ -440,7 +594,7 @@ function VideoNode({ id, data, selected, width }) {
     <div className="video-screen" ref={screen}>
       {output ? <video key={output.url} ref={video} src={output.url} playsInline loop={data.loop} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)} onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)} />
-        : playable ? <Preview timeline={timeline} settings={settings} time={showPoster ? posterTime : time} size={previewSize} /> : <div className="empty-screen"><Clapperboard size={23} /><span>{t("Köss be egy renderkártyát")}</span></div>}
+        : playable ? <Preview timeline={timeline} settings={settings} time={showPoster ? posterTime : time} playing={previewPlaying} size={previewSize} /> : <div className="empty-screen"><Clapperboard size={23} /><span>{t('Köss be egy renderkártyát')}</span></div>}
       <span className="screen-label"><span />{output ? t("RENDERELT VIDEÓ") : t("ELŐNÉZET")}</span>
     </div>
     {!output && audio.error && <p className="audio-editor-error" role="alert">{t(audio.error)}</p>}
@@ -465,7 +619,7 @@ export function SignalEdge(props) {
     ? orthogonalEdge(props, nodes)
     : getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, curvature: 0.33 });
   const type = nodes.find((node) => node.id === props.source)?.type;
-  const signalStyle = { render: 'signal-blue', background: 'signal-background', transition: 'signal-transition', audio: 'signal-audio' }[type] ?? '';
+  const signalStyle = { render: 'signal-blue', background: 'signal-background', aiImage: 'signal-background', transition: 'signal-transition', audio: 'signal-audio' }[type] ?? '';
   return <><g className={`signal-edge ${signalStyle} ${selected ? 'signal-selected' : ''}`}>
     <path ref={guide} d={path} className="signal-halo" fill="none" />
     <BaseEdge id={id} path={path} interactionWidth={22} />
@@ -478,5 +632,5 @@ export function SignalEdge(props) {
   </div></EdgeLabelRenderer></>;
 }
 
-export const nodeTypes = { text: TextNode, background: BackgroundNode, transition: TransitionNode, audio: AudioNode, render: RenderNode, video: VideoNode };
+export const nodeTypes = { text: TextNode, text3d: Text3DNode, background: BackgroundNode, aiImage: AiImageNode, layerEditor: LayerEditorNode, mediaMotion: LayerEditorNode, transition: TransitionNode, audio: AudioNode, render: RenderNode, video: VideoNode };
 export const edgeTypes = { signal: SignalEdge };
