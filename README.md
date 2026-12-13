@@ -158,4 +158,20 @@ T3 Code generation needs an Editor or Full access pairing and a provider session
 
 VideoNodes Studio uses [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
 
-The application is evolving, and the hosted demo can lag behind development. The repository currently has no standalone project license file. Dependencies carry their own licenses.
+The application is evolving, and the hosted demo can lag behind development.
+
+## License
+
+VideoNodes Studio is free and open-source software
+released under the MIT License.
+
+You are free to use, modify, and distribute the
+software for personal and commercial purposes,
+subject to the terms of the license.
+
+Third-party libraries and components remain subject
+to their respective licenses.
+
+See the [LICENSE](LICENSE) file for details.
+
+Copyright (c) 2026 TTomas65 - VideoNodes Studio.
