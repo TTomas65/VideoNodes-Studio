@@ -5,6 +5,8 @@ import { formatDate, message, t } from './i18n';
 import { label, readProject } from './project';
 import { listBundledLibraryFiles, listLibraryFiles, makeLibraryDocument, requestSaveFolder, saveLibraryDocument, useLibraryFolder } from './save-library';
 import { LibraryImport } from './save-library-controls';
+import { dataUrl } from './project-archive';
+import { readLayerFile } from './layer-media';
 
 const dateOptions = { dateStyle: 'short', timeStyle: 'short' };
 
@@ -43,7 +45,9 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
     setStatus(null);
     try {
       const target = await requestSaveFolder();
-      const template = makeLibraryDocument(kind, name.trim(), { settings: data, width }, capturePreview?.());
+      const settings = kind === 'audio' && data.file && !data.file.src
+        ? { ...data, file: { ...data.file, src: await dataUrl(await readLayerFile(data.file)) } } : data;
+      const template = makeLibraryDocument(kind, name.trim(), { settings, width }, capturePreview?.());
       const destination = await saveLibraryDocument(template, target);
       setName('');
       setEntries((files) => [...files.filter((entry) => entry.source === 'bundled'), template, ...files.filter((entry) => entry.source !== 'bundled')]);

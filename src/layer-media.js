@@ -2,7 +2,7 @@ import { accessBrowserStore } from './browser-store';
 import { localizedError } from './i18n';
 
 const mediaKit = () => import('mediabunny');
-const storageKey = (id) => `layer-editor/media/${id}`;
+export const layerMediaStorageKey = (id) => `layer-editor/media/${id}`;
 const extensions = {
   image: /\.(avif|bmp|gif|jpe?g|png|svg|webp)$/i,
   video: /\.(mp4|m4v|mov|webm|mkv|avi|mpeg|mpg|ogv)$/i,
@@ -53,7 +53,7 @@ export async function inspectLayerFile(file, accepted = Object.keys(extensions))
   if (!accepted.includes(kind)) throw localizedError('Nem támogatott médiafájl: {0}', file.name);
   const data = await probeLayerMedia(file, kind, file.name);
   const asset = { id: crypto.randomUUID(), name: file.name, kind, ...data };
-  await accessBrowserStore('readwrite', (store) => { store.put(file, storageKey(asset.id)); });
+  await accessBrowserStore('readwrite', (store) => { store.put(file, layerMediaStorageKey(asset.id)); });
   return asset;
 }
 
@@ -63,7 +63,7 @@ export async function readLayerFile(file, { signal } = {}) {
     if (response.ok) return response.blob();
   } else {
     const blob = await accessBrowserStore('readonly', (store) => {
-      const request = store.get(storageKey(file.id));
+      const request = store.get(layerMediaStorageKey(file.id));
       return () => request.result;
     });
     if (blob instanceof Blob) return blob;

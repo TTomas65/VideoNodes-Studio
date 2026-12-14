@@ -10,6 +10,14 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
+## Version history
+
+### 0.41 Beta — 2026-12-15
+
+- Removed the 42 MB project save limit and the 100-card limit for creating and loading projects.
+- Added portable `.videonodes` project files that store video, audio, images, and masks alongside the project settings. The project loader also opens older JSON saves.
+- Reduced memory use during long exports by encoding MP4 frames in batches, writing encoded video to temporary browser storage where supported, and combining video and audio incrementally. The export frees the software encoder's memory when it finishes.
+
 ## Install and run locally
 
 Install **Node.js 22** with npm and Git. Clone the repository, then start the development server.
@@ -136,7 +144,7 @@ The blue bars show progress for individual scenes and the full export. Media Mot
 
 ## Projects, presets, and storage
 
-**Save** creates a portable project JSON file with a canvas thumbnail. **Import project** opens a visual gallery with the starter project and available saves. You can also open a specific JSON file. Project files carry the graph, settings, and embedded project media such as imported backgrounds and audio. Rendered video is downloaded separately from the Video player.
+**Save** creates a portable project file with a canvas thumbnail when available. Projects with embedded media use the `.videonodes` format, which stores the source media and masks alongside the graph and settings. Projects without embedded media can use JSON. **Import project** opens a visual gallery with the starter project and available saves. **Open project file** accepts both `.videonodes` and older JSON projects. Rendered video is downloaded separately from the Video player.
 
 Under **System settings → Save and restore**, use **Choose folder** to grant access to a local folder if your browser supports it. The browser remembers the selected folder and may ask you to renew access. With no folder selected, the app uses the browser’s download flow. Use **Import folder** or **Import files** in the appropriate gallery to load files manually when direct folder access is unavailable. Projects and presets are handled locally, including when you use the hosted editor.
 

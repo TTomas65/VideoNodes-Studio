@@ -5,17 +5,17 @@ import { localizedError } from './i18n';
 
 export const maskBlockFrames = 60;
 
-const storageKey = (id) => `layer-editor/masks/${id}`;
+export const videoMaskStorageKey = (id) => `layer-editor/masks/${id}`;
 
 export async function saveVideoMask(asset) {
   const id = crypto.randomUUID();
-  await accessBrowserStore('readwrite', (store) => { store.put(asset, storageKey(id)); });
+  await accessBrowserStore('readwrite', (store) => { store.put(asset, videoMaskStorageKey(id)); });
   return id;
 }
 
 async function openVideoMask(id) {
   const asset = await accessBrowserStore('readonly', (store) => {
-    const request = store.get(storageKey(id));
+    const request = store.get(videoMaskStorageKey(id));
     return () => request.result;
   });
   if (!asset) throw localizedError('A mentett objektummaszk nem található ebben a böngészőben.');

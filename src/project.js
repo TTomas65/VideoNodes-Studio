@@ -40,7 +40,6 @@ export const label = { text: 'Szöveg', text3d: '3D szövegek', background: 'Há
 export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion';
 export const edgeType = 'signal';
 export const storageKey = 'present-fflow-v1';
-export const maxProjectMediaData = 36_000_000;
 export const backgroundPort = 'background';
 export const backgroundImagePort = 'image';
 const firstSceneCount = 4;
@@ -358,14 +357,6 @@ export function outgoingRender(source, nodes, edges) {
   }
 }
 
-export const projectMediaSize = (nodes, except) => nodes.reduce((size, { id, type, data }) => {
-  if (id === except) return size;
-  if (type === 'aiImage') return [...data.images, ...data.references].reduce((length, { src }) => length + src.length, size);
-  if (type === 'text3d') return Object.values(data.fontFiles ?? {}).reduce((length, { src }) => length + src.length, size + (data.fontFile?.src.length ?? 0));
-  const source = type === 'background' ? data.image?.src : type === 'audio' ? data.file?.src : null;
-  return size + (source?.length ?? 0);
-}, 0);
-
 export function serialize(name, nodes, edges, viewport, wireStyle, groups = []) {
   return { version: 1, name, viewport, ...(wireStyle === 'orthogonal' && { wireStyle }), ...(groups.length > 0 && { groups }),
     nodes: nodes.map(({ id, type, position, data, width }) => ({
@@ -376,7 +367,7 @@ export function serialize(name, nodes, edges, viewport, wireStyle, groups = []) 
 }
 
 export function readProject(value) {
-  if (value?.version !== 1 || !Array.isArray(value.nodes) || !Array.isArray(value.edges) || value.nodes.length > 100) {
+  if (value?.version !== 1 || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) {
     throw new Error('A fájl nem érvényes VideoNodes Studio-projekt.');
   }
   const ids = new Set();
@@ -428,7 +419,7 @@ export function readProject(value) {
     if (item.type === 'layerEditor') node.data = readLayerEditor(data);
     if (item.type === 'mediaMotion') node.data = readMediaMotion(data);
     if (item.type === 'text3d') node.data = readText3D(data);
-    if (item.type === 'audio') node.data = readAudioSettings(data, maxProjectMediaData);
+    if (item.type === 'audio') node.data = readAudioSettings(data);
     if (item.type === 'transition') Object.assign(node.data, {
       effect: Object.hasOwn(transitionEffects, data.effect) ? data.effect : defaults.transition.effect,
       seconds: range(data.seconds, 0.1, maxTransitionSeconds, defaults.transition.seconds),
@@ -440,7 +431,6 @@ export function readProject(value) {
     if (!item) throw new Error('A projekt érvénytelen összekötést tartalmaz.');
     return !removedIds.has(item.source) && !removedIds.has(item.target);
   });
-  if (projectMediaSize(nodes) > maxProjectMediaData) throw new Error('A projekt médiafájljai túllépik a méretkorlátot.');
   const edges = [];
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const legacyTransitionTexts = new Map();

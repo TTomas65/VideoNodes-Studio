@@ -1,4 +1,4 @@
-import { countLabel, formatDate, formatNumber, languages, locale, localizedError, message, setLanguage, t, useLanguage } from './i18n';
+import { countLabel, formatDate, formatNumber, languages, locale, message, setLanguage, t, useLanguage } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
@@ -9,15 +9,16 @@ import '@xyflow/react/dist/style.css';
 import './styles.css';
 import brandIcon from '../ikons/Logo3D.png';
 import { descriptions, edgeTypes, GraphContext, NodeIcon, nodeTypes } from './nodes';
-import { backgroundImagePort, canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, isCompositionCard, label, localizeDefaultCaption, makeExample, makeNode, maxProjectMediaData, minCardWidths, portIndex, projectMediaSize, readProject, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
+import { backgroundImagePort, canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, isCompositionCard, label, localizeDefaultCaption, makeExample, makeNode, minCardWidths, portIndex, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
 import { captionEffects, captionPhases, phaseFor } from './caption-motion';
 import { usableBackground } from './background';
-import { getInitialProject, saveProject } from './project-storage';
+import { getInitialProject, readPortableProject, saveProject } from './project-storage';
+import { libraryFileAccept } from './project-archive';
 import { captureWorkspace } from './backups';
 import { BackupGallery } from './backup-gallery';
 import { SaveLibrarySettings } from './save-library-controls';
 import { AiConnectionSettings, AiWorkspaceStatus } from './ai-connection-settings';
-import { readProjectFile, requestSaveFolder } from './save-library';
+import { makeLibraryDocument, readProjectFile, requestSaveFolder, saveLibraryDocument } from './save-library';
 import { makeTimeline, renderSceneProgress, timelineBackgrounds } from './timeline';
 import { transitionEffects } from './transitions';
 import { arrangeCards, canvasDot, canvasGrid, cardArrangements, cardHeights } from './graph-layout';
@@ -34,7 +35,7 @@ const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUU
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.40 Beta';
+const version = '0.41 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -47,6 +48,13 @@ function saveFile(url, filename) {
   link.href = url;
   link.download = filename;
   link.click();
+}
+
+function releaseRender(output) {
+  URL.revokeObjectURL(output.url);
+  const wait = (output.downloadUntil ?? 0) - Date.now();
+  if (wait > 0) setTimeout(output.dispose, wait);
+  else void output.dispose();
 }
 
 function IconButton({ icon: Icon, title, size = 16, className = '', ...props }) {
@@ -171,7 +179,7 @@ function App({ project }) {
   useEffect(() => {
     const invalid = Object.entries(outputs).filter(([id, output]) => !sameRenderSignature(output.signature, sceneSignature(id, nodes, edges)));
     if (invalid.length === 0) return;
-    for (const [, output] of invalid) URL.revokeObjectURL(output.url);
+    for (const [, output] of invalid) releaseRender(output);
     setOutputs((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !invalid.some(([removed]) => removed === id))));
   }, [nodes, edges, outputs]);
 
@@ -184,12 +192,12 @@ function App({ project }) {
     const snapshot = serialize(state.name.trim() || project.name, state.nodes, state.edges, viewport, state.wireStyle, state.groups);
     try {
       const folder = await requestSaveFolder();
-      const preview = await captureWorkspace(canvas.current);
+      let preview = await captureWorkspace(canvas.current).catch(() => undefined);
       const view = flow.getViewport();
       const captured = current.current;
       if (captured.name !== state.name || captured.nodes !== state.nodes || captured.edges !== state.edges || captured.groups !== state.groups || captured.wireStyle !== state.wireStyle
         || view.x !== viewport.x || view.y !== viewport.y || view.zoom !== viewport.zoom) {
-        throw new Error('A vászon megváltozott a képernyőkép készítése közben. Indítsd újra a mentést.');
+        preview = undefined;
       }
       const { destination, remembered } = await saveProject(snapshot, preview, project.previousStarterSnapshot, folder);
       const latest = current.current;
@@ -326,18 +334,12 @@ function App({ project }) {
   }
 
   function updateImage(id, image, settings) {
-    if (image && projectMediaSize(current.current.nodes, id) + image.src.length > maxProjectMediaData) {
-      throw new Error("A projekt médiafájljai túllépik a méretkorlátot.");
-    }
     if (!settings) { updateNode(id, 'image', image); return; }
     setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, ...settings, image } } : node));
     setDirty(true);
   }
 
   function updateAudio(id, audio) {
-    if (projectMediaSize(current.current.nodes, id) + audio.file.src.length > maxProjectMediaData) {
-      throw new Error("A hangfájl túllépi a projekt médiaméret-korlátját.");
-    }
     setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, ...audio } } : node));
     setDirty(true);
   }
@@ -374,9 +376,6 @@ function App({ project }) {
       const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count, data.ports);
       next.data = { ...data, ports };
     }
-    if (projectMediaSize([next]) + projectMediaSize(graph.nodes, id) > maxProjectMediaData) {
-      throw localizedError('A projekt médiafájljai túllépik a méretkorlátot.');
-    }
     removeBackgroundImageInput(node, next.data.mode);
     setNodes((items) => items.map((item) => item.id === id ? { ...item, data: next.data, width: next.width } : item));
     setDirty(true);
@@ -406,7 +405,6 @@ function App({ project }) {
 
   function addNode(type, dropPosition) {
     if (!Object.hasOwn(label, type)) return;
-    if (nodes.length >= 100) { setToast("Egy projektbe legfeljebb 100 kártya kerülhet."); return; }
     const box = canvas.current.getBoundingClientRect();
     const center = flow.screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     const width = cardWidths[type];
@@ -451,11 +449,15 @@ function App({ project }) {
     setEditor((current) => current?.id === id ? null : current);
   }
 
-  function exportProject() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(serialize(name, nodes, edges, flow.getViewport(), wireStyle, groups), null, 2)], { type: 'application/json' }));
-    saveFile(url, `${fileStem(name)}.present-fflow.json`);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    announce("A konfiguráció exportálva.", 'success');
+  async function exportProject() {
+    try {
+      const title = name.trim() || project.name;
+      const snapshot = serialize(title, nodes, edges, flow.getViewport(), wireStyle, groups);
+      await saveLibraryDocument(makeLibraryDocument('project', title, snapshot), null);
+      announce("A konfiguráció exportálva.", 'success');
+    } catch (issue) {
+      announce(message('Mentési hiba · {0}', issue.uiMessage ?? issue.message), 'error');
+    }
   }
 
   function loadProject(next, fitOptions) {
@@ -467,7 +469,7 @@ function App({ project }) {
     setGroupMenu(null);
     setEditorNodeId(null);
     setWireStyle(next.wireStyle);
-    for (const output of Object.values(outputs)) URL.revokeObjectURL(output.url);
+    for (const output of Object.values(outputs)) releaseRender(output);
     setOutputs({});
     setName(next.name);
     setDirty(true);
@@ -504,9 +506,9 @@ function App({ project }) {
     event.target.value = '';
     if (!file) return;
     try {
-      loadImportedProject(readProject(await readProjectFile(file)));
+      loadImportedProject(await readPortableProject(await readProjectFile(file)));
     } catch (error) {
-      const message = error instanceof SyntaxError ? "A fájl nem olvasható JSON-ként." : (error.uiMessage ?? error.message);
+      const message = error instanceof SyntaxError ? "A fájl nem érvényes VideoNodes Studio-projekt." : (error.uiMessage ?? error.message);
       setToast(message);
       announce(message, 'error');
     }
@@ -534,26 +536,33 @@ function App({ project }) {
     const signature = sceneSignature(id, state.nodes, state.edges);
     const signals = renderSignalEdges(id, timeline.scenes, state.edges, timeline.audio);
     const { container, codec } = formats[settings.format];
+    let lastUpdate = 0;
+    let lastPhase;
     function report({ progress, phase, prepared = 0, encoded = 0 }) {
+      const now = performance.now();
+      if (phase === lastPhase && now - lastUpdate < 100) return;
+      lastUpdate = now;
+      lastPhase = phase;
       setRendering({ id, progress, phase, signals, scenes: renderSceneProgress(timeline, prepared, encoded) });
     }
     report({ progress: 0, phase: 'FFmpeg betöltése' });
     announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps', container, codec, settings.resolution.replace('x', ' × '), settings.fps), 'info', 'FFmpeg');
     try {
       const { renderVideo } = await import('./render');
-      const { blob, stats } = await renderVideo(timeline, settings, report);
+      const { blob, stats, dispose } = await renderVideo(timeline, settings, report);
       if (!sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges))) {
+        await dispose();
         announce("A jelenet megváltozott a renderelés alatt. Indíts új renderelést.", 'info', 'FFmpeg');
         setToast("A jelenet megváltozott. Indíts új renderelést.");
         return;
       }
       const url = URL.createObjectURL(blob);
       const scenes = renderSceneProgress(timeline, timeline.frameCount, timeline.frameCount);
-      const output = { url, signature, format: settings.format, name: `${fileStem(state.name)}.${settings.format}`, duration: timeline.duration, scenes };
+      const output = { url, dispose, signature, format: settings.format, name: `${fileStem(state.name)}.${settings.format}`, duration: timeline.duration, scenes };
       const previous = outputs[id];
       setOutputs((old) => ({ ...old, [id]: output }));
       setLastRenderStats(stats);
-      if (previous) URL.revokeObjectURL(previous.url);
+      if (previous) releaseRender(previous);
       const sizeInMB = blob.size / 1024 ** 2;
       announce(message('A videó elkészült · {0} · {1} MB', container,
         () => formatNumber(sizeInMB, { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'success', 'FFmpeg');
@@ -567,7 +576,10 @@ function App({ project }) {
     }
   }
 
-  const download = (output) => saveFile(output.url, output.name);
+  const download = (output) => {
+    output.downloadUntil = Date.now() + 60_000;
+    saveFile(output.url, output.name);
+  };
   const startRender = () => runRender(selected?.type === 'render' ? selected.id : undefined);
   const repositoryLabel = t('GitHub-repozitórium megnyitása új lapon');
   return <div className={`studio${fullView ? ' is-full-view' : ''}`}>
@@ -749,7 +761,7 @@ function App({ project }) {
     </div>
 
     {!fullView && <footer className="statusbar"><span><span className={`status-dot ${rendering ? 'working' : ''}`} />{t(rendering?.phase ?? 'Munkatér kész')}</span><span><Activity size={13} /> FFmpeg <span className="status-sep" /> {dirty ? t("Nincs mentve") : <><Check size={13} /> {t("Projekt mentve")}</>}</span></footer>}
-    <input hidden ref={importInput} type="file" accept=".json,application/json" onChange={importProject} />
+    <input hidden ref={importInput} type="file" accept={libraryFileAccept} onChange={importProject} />
     {galleryOpen && <BackupGallery onSelect={(next, entry) => loadImportedProject(next, entry.source === 'starter' ? starterFit : undefined)}
       onImportFile={() => importInput.current.click()} onClose={() => setGalleryOpen(false)} />}
     {menuGroup && <CardGroupDialog key={menuGroup.id} group={menuGroup} anchor={groupMenu.anchor} onClose={() => setGroupMenu(null)}

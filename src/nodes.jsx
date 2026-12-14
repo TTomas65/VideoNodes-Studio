@@ -3,7 +3,7 @@ import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEf
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { Box, Clapperboard, Cog, Download, Eye, FastForward, Image, Images, Layers3, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Type, X } from 'lucide-react';
-import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, label, layerConnections, linkedBackground, maxProjectMediaData, minCardWidths, outgoingRender, projectMediaSize, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
+import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, label, layerConnections, linkedBackground, minCardWidths, outgoingRender, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
 import { BackgroundLibraryDialog } from './background-library-dialog';
@@ -283,7 +283,7 @@ function AudioNode({ id, data, selected }) {
     </div>
     <button type="button" className="button" aria-haspopup="dialog" onClick={() => setEditorNodeId(id)}><Settings2 size={15} /> {t("Hang szerkesztése")}</button>
     {editorNodeId === id && <Suspense fallback={null}>
-      <AudioEditor data={data} limit={maxProjectMediaData - projectMediaSize(nodes, id)}
+      <AudioEditor data={data}
         onUpload={(audio) => updateAudio(id, audio)} onClose={() => closeNodeEditor(id)} />
     </Suspense>}
   </Card>;

@@ -3,6 +3,8 @@ import { accessBrowserStore } from './browser-store';
 import { localizedError } from './i18n';
 import { readBackgroundExtension } from './background-extension';
 import { readTextExtension } from './caption-extension';
+import { packProject, projectArchiveSuffix, readProjectArchive } from './project-archive';
+import { collectLayerAssets } from './project-layer-assets';
 import bundledBackgroundExtensions from '../presets/extensions/background/index.js';
 
 const folderKey = 'videonodes:folder';
@@ -10,13 +12,13 @@ const downloadFolderKey = 'videonodes:download-folder';
 const fileKey = 'videonodes:file:';
 const hiddenKey = 'videonodes:hidden:';
 const format = 'VideoNodes';
-const maxFileSize = 42_000_000;
+const maxPresetFileSize = 42_000_000;
 const cardKinds = ['text3d', 'background', 'aiImage', 'layerEditor', 'mediaMotion', 'transition', 'audio', 'render', 'video'];
 const fileKinds = ['project', 'text-style', 'text-card', 'text-extension', 'text3d-shape', ...cardKinds, 'background-extension'];
-const nodeKinds = new Set(['text', ...cardKinds]);
+const nodeKinds = new Set(['text', 'diffusion', ...cardKinds]);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const projectShape = (value) => value?.version === 1 && Array.isArray(value.nodes) && Array.isArray(value.edges) &&
-  value.nodes.length <= 100 && value.nodes.every((node) => typeof node?.id === 'string' && nodeKinds.has(node.type));
+  value.nodes.every((node) => typeof node?.id === 'string' && nodeKinds.has(node.type));
 const validPreview = (value) => typeof value === 'string' && value.length < 2_000_000 &&
   /^data:image\/jpeg;base64,[a-z\d+/]+=*$/i.test(value) ? value : undefined;
 const revision = (file) => `${file.name}:${file.size}:${file.lastModified}`;
@@ -146,17 +148,26 @@ export const makeLibraryDocument = (kind, title, data, preview) =>
   ({ format, version: 1, id: crypto.randomUUID(), kind, title, at: Date.now(), preview, data });
 
 async function readFile(file) {
-  if (!/\.json$/i.test(file.name) || file.size > maxFileSize) return null;
+  if (!libraryFileName(file.name)) return null;
   try {
-    return readDocument(JSON.parse(await file.text()), file);
+    const entry = await readLibraryFile(file);
+    return entry?.kind === 'project' || file.size <= maxPresetFileSize ? entry : null;
   } catch {
     return null;
   }
 }
 
+const libraryFileName = (name) => /\.(?:json|videonodes)$/i.test(name);
+async function readLibraryFile(file) {
+  const archive = await readProjectArchive(file);
+  return readDocument(archive ?? JSON.parse(await file.text()), file);
+}
+
 export async function readProjectFile(file) {
-  if (file.size > maxFileSize) throw localizedError('A projektfájl túl nagy.');
-  const entry = readDocument(JSON.parse(await file.text()), file);
+  const entry = await readLibraryFile(file).catch((issue) => {
+    if (issue instanceof SyntaxError) throw localizedError('A fájl nem érvényes VideoNodes Studio-projekt.');
+    throw issue;
+  });
   if (entry?.kind !== 'project') throw localizedError('A fájl nem érvényes VideoNodes Studio-projekt.');
   return entry.data;
 }
@@ -180,9 +191,11 @@ async function rememberFiles(entries) {
 
 export async function saveLibraryDocument(document, folder) {
   const name = document.title.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 64) || 'VideoNodes-Studio';
-  const filename = `${name}-${document.id}.${document.kind}.videonodes.json`;
-  const blob = new Blob([JSON.stringify(document)], { type: 'application/json' });
-  if (blob.size > maxFileSize) throw localizedError('A mentés túl nagy.');
+  const { blob, archive } = document.kind === 'project'
+    ? await packProject(document, await collectLayerAssets(document.data))
+    : { blob: new Blob([JSON.stringify(document)], { type: 'application/json' }) };
+  const filename = `${name}-${document.id}.${document.kind}${projectArchiveSuffix}${archive ? '' : '.json'}`;
+  if (document.kind !== 'project' && blob.size > maxPresetFileSize) throw localizedError('A mentés túl nagy.');
   if (folder) {
     try {
       const file = await folder.getFileHandle(filename, { create: true });
@@ -245,7 +258,7 @@ export function setLegacyPresetHidden(id, hidden) {
 
 export async function editLibraryFile(entry, folder, replacement) {
   const blob = replacement && new Blob([JSON.stringify({ ...replacement, id: entry.id })], { type: 'application/json' });
-  if (blob?.size > maxFileSize) throw localizedError('A mentés túl nagy.');
+  if (blob?.size > maxPresetFileSize) throw localizedError('A mentés túl nagy.');
   // The chosen file may have moved or been replaced since the gallery was opened.
   const files = entry.fileName ? [await folder.getFileHandle(entry.fileName).catch((issue) => {
     if (issue.name !== 'NotFoundError' && issue.name !== 'TypeMismatchError') throw issue;
@@ -290,7 +303,8 @@ async function readFolder(kinds) {
   const entries = [];
   if (!folder) return entries;
   for await (const handle of folder.values()) {
-    if (handle.kind !== 'file' || !/\.json$/i.test(handle.name)) continue;
+    if (handle.kind !== 'file' || !libraryFileName(handle.name)) continue;
+    if (handle.name.toLowerCase().endsWith(projectArchiveSuffix) && !kinds.has('project')) continue;
     const suffix = /\.([a-z-]+)\.videonodes\.json$/i.exec(handle.name)?.[1];
     const namedKind = fileKinds.find((kind) => kind.toLowerCase() === suffix?.toLowerCase());
     if (namedKind && !kinds.has(namedKind)) continue;

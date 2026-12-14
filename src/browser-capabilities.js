@@ -106,7 +106,7 @@ export function backgroundCapabilityIssue(data, caps) {
 export function renderCapabilityIssue(settings, caps, audio = false) {
   if (!caps) return null;
   if (!caps.canvas2d) return canvasIssue();
-  const native = settings?.encoder !== 'ffmpeg' && caps.webCodecs && supports(caps.webgpu);
+  const native = settings?.encoder !== 'ffmpeg' && caps.webCodecs;
   if ((!native || audio) && !caps.wasm) return unavailable('A böngészőben a videókódoláshoz WebAssembly szükséges.');
   if (!caps.worker && ((!native && settings?.format === 'mp4') || audio)) {
     return unavailable('Az MP4 és a hangsáv kódolásához Worker támogatás szükséges.');

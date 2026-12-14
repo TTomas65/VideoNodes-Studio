@@ -3,14 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AudioLines, MoveHorizontal, Scissors, Trash2, Volume2, X } from 'lucide-react';
 import { Seconds } from './fields';
 import { audioGain } from './audio-timeline';
+import { readLayerFile } from './layer-media';
 
 const analyzedFiles = new WeakMap();
 const bins = 4096;
 
 async function analyze(file) {
   const context = new OfflineAudioContext(1, 1, 12000);
-  const response = await fetch(file.src);
-  const audio = await context.decodeAudioData(await response.arrayBuffer());
+  const blob = await readLayerFile(file);
+  const audio = await context.decodeAudioData(await blob.arrayBuffer());
   const peaks = new Float32Array(bins);
   for (let channel = 0; channel < audio.numberOfChannels; channel += 1) {
     const samples = audio.getChannelData(channel);

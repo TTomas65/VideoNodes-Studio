@@ -2,6 +2,8 @@ import { isLegacyExample, makeExample, readProject, storageKey } from './project
 import { listDiskBackups, readDiskBackup } from './backups';
 import { accessBrowserStore } from './browser-store';
 import { listLibraryFiles, makeLibraryDocument, saveLibraryDocument } from './save-library';
+import { restoreLayerAssets } from './project-layer-assets';
+import { restoreInlineAssets } from './project-archive';
 import starter from '../backups/starter.json';
 import starterPreview from '../backups/starter.png';
 
@@ -57,7 +59,12 @@ export async function openProjectBackup(entry) {
     return () => request.result;
   }));
   if (!snapshot) throw new Error('Ez a mentés nem található.');
-  return readProject(snapshot);
+  return readPortableProject(snapshot);
+}
+
+export async function readPortableProject(snapshot) {
+  const data = await restoreInlineAssets(snapshot);
+  return restoreLayerAssets(readProject(data), data.layerAssets);
 }
 
 function readSnapshot(snapshot) {

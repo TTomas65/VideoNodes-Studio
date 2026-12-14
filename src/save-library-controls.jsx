@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { FolderOpen, RotateCcw, Upload } from 'lucide-react';
 import { localizedError, message, t } from './i18n';
 import { chooseSaveFolder, clearSaveFolder, connectDownloadFolder, directoryPickerAvailable, importLibraryFiles, requestReadFolder, useLibraryFolder, useSaveFolder } from './save-library';
+import { libraryFileAccept } from './project-archive';
 
 export function LibraryImport({ kinds, onRefresh, foldersOnly = false, matches = () => true }) {
   const folder = useLibraryFolder();
@@ -70,7 +71,7 @@ export function LibraryImport({ kinds, onRefresh, foldersOnly = false, matches =
         <Upload size={15} /> {t('Fájlok beolvasása')}
       </button>}
     </div>
-    <input hidden ref={filesInput} type="file" accept=".json,application/json" multiple onChange={importFiles} />
+    <input hidden ref={filesInput} type="file" accept={kinds.includes('project') ? libraryFileAccept : '.json,application/json'} multiple onChange={importFiles} />
     <input hidden ref={folderInput} type="file" webkitdirectory="" multiple onChange={importFiles} />
     {notice && <small className="library-note" role="status">{t(notice)}</small>}
   </div>;

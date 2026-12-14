@@ -37,7 +37,7 @@ export function readAudioEdits(value, count) {
 export function makeAudioTracks(inputs, edits) {
   let defaultStart = 0;
   return inputs.map(({ data, port }) => {
-    const length = data.file?.src && data.duration > 0 ? data.duration : 0;
+    const length = data.file && data.duration > 0 ? data.duration : 0;
     const edit = edits?.[port];
     const original = length ? [{ id: 'original', start: defaultStart, offset: 0, duration: length }] : [];
     const stored = length && edit?.fileId === data.file.id ? edit.clips : original;

@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AudioLines, Pause, Play, Upload, X } from 'lucide-react';
 import { audioFileAccept, audioSeconds, prepareAudio } from './audio';
+import { readLayerFile } from './layer-media';
 import { usePlaybackFocus } from './playback';
 import { RangeInput } from './range-input';
 
-export default function AudioEditor({ data, limit, onUpload, onClose }) {
+export default function AudioEditor({ data, onUpload, onClose }) {
   const dialog = useRef(null);
   const editorSize = useEditorSize();
   const input = useRef(null);
@@ -19,6 +20,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   const [time, setTime] = useState(0);
+  const [source, setSource] = useState('');
   const claimPlayback = usePlaybackFocus(() => player.current?.pause());
 
   useEffect(() => {
@@ -26,6 +28,17 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
     const audio = player.current;
     return () => { upload.current?.abort(); audio.pause(); };
   }, []);
+
+  useEffect(() => {
+    if (!data.file) return;
+    let active = true;
+    let url;
+    setSource('');
+    readLayerFile(data.file).then((blob) => {
+      if (active) setSource(url = URL.createObjectURL(blob));
+    }).catch((issue) => { if (active) setError(issue.uiMessage ?? issue.message); });
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [data.file]);
 
   async function loadFile(event) {
     const file = event.target.files?.[0];
@@ -37,7 +50,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
     setError('');
     setLoading(true);
     try {
-      const audio = await prepareAudio(file, limit, controller.signal);
+      const audio = await prepareAudio(file, controller.signal);
       controller.signal.throwIfAborted();
       onUpload(audio);
     } catch (issue) {
@@ -79,7 +92,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
         </div>
       </div>
       <input type="file" hidden ref={input} accept={audioFileAccept} aria-label={t("Hangfájl kiválasztása")} onChange={loadFile} />
-      <audio ref={player} hidden src={data.file?.src} preload="auto" onPlay={() => { setStarted(true); setPlaying(true); }}
+      <audio ref={player} hidden src={source || undefined} preload="auto" onPlay={() => { setStarted(true); setPlaying(true); }}
         onLoadStart={() => { setStarted(false); setPlaying(false); setTime(0); }}
         onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
         onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
@@ -87,7 +100,7 @@ export default function AudioEditor({ data, limit, onUpload, onClose }) {
         <button type="button" className="button primary audio-upload" disabled={loading} onClick={() => input.current.click()}>
           <Upload size={16} /> {loading ? t("Hangfájl beolvasása…") : data.file ? t("Hangfájl cseréje") : t("Hangfájl feltöltése")}
         </button>
-        <button type="button" className="icon-button audio-editor-play" disabled={loading || !data.file}
+        <button type="button" className="icon-button audio-editor-play" disabled={loading || !source}
           aria-label={playing ? t("Hang szüneteltetése") : t("Hang lejátszása")} title={playing ? t("Hang szüneteltetése") : t("Hang lejátszása")} onClick={togglePlayback}>
           {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>

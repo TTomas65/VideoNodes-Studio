@@ -59,7 +59,7 @@ export function BackupGallery({ onSelect, onImportFile, onClose }) {
     <div className="backup-tools">
       <label className="backup-search"><Search size={16} /><input aria-label={t("Projekt keresése")} placeholder={t("Projekt keresése…")} value={query}
         onChange={(event) => setQuery(event.target.value)} /></label>
-      <button type="button" className="button" onClick={() => { dialog.current.close(); onImportFile(); }}><Upload size={15} /> {t("JSON-fájl megnyitása")}</button>
+      <button type="button" className="button" onClick={() => { dialog.current.close(); onImportFile(); }}><Upload size={15} /> {t("Projektfájl megnyitása")}</button>
       <LibraryImport kinds={['project']} foldersOnly onRefresh={() => setRevision((value) => value + 1)} />
     </div>
     {error && <p className="backup-message" role="alert">{t(error)}</p>}

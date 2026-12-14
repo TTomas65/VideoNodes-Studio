@@ -8,6 +8,7 @@ import { captionFrameRanges, timelineBackgrounds, timelineCaptions } from './tim
 import { readLayerFile } from './layer-media';
 import { loadCaptionFonts } from './caption-fonts';
 import { localizedError, message } from './i18n.js';
+import { writeMuxedVideo } from './render-output';
 
 const ffmpeg = new FFmpeg();
 
@@ -48,41 +49,57 @@ export async function renderVideo(timeline, settings, report) {
 
   const clips = timeline.audio.filter(({ start, end }) => end > start);
   const engines = { compositor: 'Canvas 2D', encoder: 'FFmpeg' };
-  let blob = await renderPicture(timeline, settings, clips.length
-    ? (status) => report({ ...status, progress: status.progress * .92 })
-    : report, prepareFrame, engines, () => { preparedFrames = 0; preparationMs = 0; });
-  if (clips.length && settings.format === 'mp4') {
-    blob = await encodeSoundtrack(blob, clips, timeline, settings, report);
-  } else if (clips.length) {
-    const audio = await encodeSoundtrack(null, clips, timeline, settings, report);
-    const { muxWebmAudio } = await import('./webm');
-    report({ progress: 99, phase: 'WebM összeillesztése', prepared: timeline.frameCount, encoded: timeline.frameCount });
-    blob = await muxWebmAudio(blob, audio);
+  let result;
+  try {
+    result = await renderPicture(timeline, settings, clips.length
+      ? (status) => report({ ...status, progress: status.progress * .92 })
+      : report, prepareFrame, engines, () => { preparedFrames = 0; preparationMs = 0; });
+    if (clips.length) {
+      const picture = result;
+      try {
+        ffmpeg.terminate();
+        let soundtrack = await encodeSoundtrack(clips, timeline, settings, report);
+        if (settings.format === 'webm') {
+          ffmpeg.terminate();
+          const { encodeOpus } = await import('./webm');
+          soundtrack = await encodeOpus(soundtrack);
+        }
+        const { joinSoundtrack } = await import('./render-packets');
+        let reported = -1;
+        result = await joinSoundtrack(picture.blob, soundtrack, settings, (seconds) => {
+          const step = Math.floor(seconds * 2);
+          if (step === reported) return;
+          reported = step;
+          report({ progress: 97 + Math.min(1, seconds / timeline.duration) * 2, phase: 'Kép és hang összeillesztése',
+            prepared: timeline.frameCount, encoded: timeline.frameCount });
+        });
+      } finally { await picture.dispose(); }
+    }
+  } finally {
+    // Release the WASM heap after each export, including failures.
+    ffmpeg.terminate();
   }
-  return { blob, stats: {
+  return { ...result, stats: {
     ...engines, format: settings.format, resolution: settings.resolution, fps: settings.fps,
     preparedFrames, preparationMs, outputFrames: timeline.frameCount, totalMs: performance.now() - started,
   } };
 }
 
-async function encodeSoundtrack(video, clips, timeline, settings, report) {
-  const { format } = settings;
+async function encodeSoundtrack(clips, timeline, settings, report) {
+  const mp4 = settings.format === 'mp4';
   const { duration, frameCount } = timeline;
   report({ progress: 91, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   const sources = [...new Set(clips.map(({ data }) => data.file))];
   const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map(readLayerFile))]);
   const mount = `/soundtrack-${crypto.randomUUID()}`;
-  const videoName = `picture.${format}`;
-  const output = `${mount}.${video ? format : 'flac'}`;
+  const output = `${mount}.${mp4 ? 'm4a' : 'flac'}`;
   const files = audio.map((data, index) => ({ name: `audio-${index}`, data }));
   const sampleRate = 48000;
-  const inputs = files.flatMap(({ name }) => ['-i', `${mount}/${name}`]);
+  // Give each edit its own demuxer. Splitting one decoded source into distant
+  // trims can leave audio queued in one branch while another catches up.
+  const inputs = clips.flatMap(({ data }) => ['-i', `${mount}/${files[sources.indexOf(data.file)].name}`]);
   const samples = (seconds) => Math.round(seconds * sampleRate);
-  const filters = sources.map((file, index) => {
-    const outputs = clips.flatMap(({ data }, id) => data.file === file ? [`[source${id}]`] : []);
-    const split = outputs.length > 1 ? `,asplit=${outputs.length}` : '';
-    return `[${index + (video ? 1 : 0)}:a:0]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB${split}${outputs.join('')}`;
-  });
+  const filters = [];
   clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut, loopDuration }, index) => {
     const length = Math.max(1, samples(end) - samples(start));
     const fades = [[fadeIn, 'in'], [fadeOut, 'out']].flatMap(([fade, type]) => fade
@@ -90,34 +107,38 @@ async function encodeSoundtrack(video, clips, timeline, settings, report) {
     const cycle = Math.max(1, samples(loopDuration ?? 0));
     const repeat = loopDuration && samples(offset + duration) > cycle
       ? `apad=whole_len=${cycle},atrim=end_sample=${cycle},aloop=loop=-1:size=${cycle},` : '';
-    filters.push(`[source${index}]${fades.join('')}${repeat}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length},adelay=${samples(start)}S:all=1[clip${index}]`);
+    const delay = samples(start);
+    filters.push(`[${index}:a:0]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB,${fades.join('')}${repeat}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length}[${delay ? 'trim' : 'clip'}${index}]`);
+    if (delay) {
+      filters.push(`anullsrc=r=${sampleRate}:cl=stereo,atrim=end_sample=${delay},asetpts=N/SR/TB[silence${index}]`);
+      filters.push(`[silence${index}][trim${index}]concat=n=2:v=0:a=1[clip${index}]`);
+    }
   });
   const mixInputs = clips.map((_, index) => `[clip${index}]`).join('');
   const mix = clips.length > 1 ? `amix=inputs=${clips.length}:duration=longest:normalize=0,` : '';
   filters.push(`${mixInputs}${mix}apad,atrim=end_sample=${samples(duration)}[sound]`);
-  // Use a lossless intermediate for the newer WebM engine's Opus encoder.
-  const audioCodec = video ? ['-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'] : ['-c:a', 'flac', '-sample_fmt', 's16'];
+  const audioCodec = mp4 ? ['-c:a', 'aac', '-b:a', '160k'] : ['-c:a', 'flac', '-sample_fmt', 's16'];
   let mounted = false;
   const progress = ({ time }) => {
     if (!Number.isFinite(time)) return;
     const fraction = Math.max(0, Math.min(1, time / (duration * 1e6)));
-    report({ progress: 91 + fraction * 8, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
+    report({ progress: 91 + fraction * 6, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   };
   try {
     await ffmpeg.createDir(mount);
-    mounted = await ffmpeg.mount('WORKERFS', { blobs: video ? [{ name: videoName, data: video }, ...files] : files }, mount);
+    mounted = await ffmpeg.mount('WORKERFS', { blobs: files }, mount);
     if (!mounted) throw new Error('Az FFmpeg nem tudta megnyitni a hangfájlokat.');
     ffmpeg.on('progress', progress);
     const result = await ffmpeg.exec([
-      '-stats_period', '0.15', ...(video ? ['-i', `${mount}/${videoName}`] : []), ...inputs,
-      '-filter_complex', filters.join(';'), ...(video ? ['-map', '0:v:0', '-c:v', 'copy'] : []), '-map', '[sound]',
+      '-stats_period', '0.15', ...inputs,
+      '-filter_complex', filters.join(';'), '-map', '[sound]',
       ...audioCodec, '-t', String(duration), output,
     ]).catch((error) => {
       ffmpeg.terminate();
       throw error;
     });
     if (result !== 0) throw new Error('Az FFmpeg nem tudta elkészíteni a videó hangsávját.');
-    return new Blob([await ffmpeg.readFile(output)], { type: video ? formats[format].mime : 'audio/flac' });
+    return new Blob([await ffmpeg.readFile(output)], { type: mp4 ? 'audio/mp4' : 'audio/flac' });
   } finally {
     ffmpeg.off('progress', progress);
     if (ffmpeg.loaded) await Promise.allSettled([
@@ -140,8 +161,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
     ...backgroundPatternLoads(backgrounds),
   ]);
   const { width, height } = resolutions[settings.resolution];
-  const { container, mime } = formats[settings.format];
-  const outputFile = `present-fflow.${settings.format}`;
+  const { container } = formats[settings.format];
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width, height });
   const images = new Map(imageEntries);
@@ -158,7 +178,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
   if (frameCount > visualEnd) frameRanges.push({ start: Math.max(0, visualEnd - 1), end: Math.max(1, visualEnd) });
   const needsFrame = (index) => frameRanges.some(({ start, end }) => start <= index && index < end);
   const finish = () => { engines.compositor = draw.backend(); draw.close(); };
-  if (direct) {
+  if (settings.encoder !== 'ffmpeg') {
     try {
       const { tryBrowserEncoder } = await import('./browser-video-encoder');
       const video = await tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
@@ -176,56 +196,64 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
       finish();
     }
   }
-  const captureFrames = Math.max(...frameRanges.map(({ end }) => end));
-  const frames = [];
   const encoding = message('{0} kódolása', container);
-  let inputMount;
-  let mounted = false;
-  let encoded = 0;
-  const progress = ({ time }) => {
-    if (!Number.isFinite(time)) return;
-    encoded = Math.max(encoded, Math.min(frameCount, Math.floor(time * timeline.fps / 1e6 + 1e-4)));
-    report({ progress: 53 + (encoded / frameCount) * 44, phase: encoding, prepared: frameCount, encoded });
-  };
-
   try {
     await loadEngine();
-    let lastFrame;
-    for (let index = 0; index < captureFrames; index += 1) {
-      if (needsFrame(index)) {
-        lastFrame = await prepareFrame(async () => {
-          if (draw.prepare) await draw.prepare(index / settings.fps);
-          draw(index / settings.fps);
-          return capture(canvas);
-        });
+    const [{ EncodedVideoPacketSource }, { appendAvcSegment }] = await Promise.all([
+      import('mediabunny'), import('./render-packets'),
+    ]);
+    return await writeMuxedVideo('mp4', async (output) => {
+      const source = new EncodedVideoPacketSource('avc');
+      output.addVideoTrack(source, { frameRate: settings.fps });
+      await output.start();
+      let lastFrame;
+      let frames = [];
+      let bytes = 0;
+      let encoded = 0;
+      for (let index = 0; index < frameCount; index++) {
+        if (!index || needsFrame(index)) {
+          lastFrame = await prepareFrame(async () => {
+            await draw.prepare?.(index / settings.fps);
+            draw(index / settings.fps);
+            return capture(canvas);
+          });
+        }
+        frames.push(lastFrame);
+        bytes += lastFrame.size;
+        const prepared = index + 1;
+        if (index % 8 === 0) report({ progress: 7 + (encoded / frameCount) * 90, phase: encoding, prepared, encoded });
+        if (frames.length < settings.fps * 2 && bytes < 24 * 1024 ** 2 && prepared < frameCount) continue;
+        const batch = new Blob(frames);
+        frames = [];
+        bytes = 0;
+        const segment = await encodeAvcBatch(batch, settings, container);
+        await appendAvcSegment(source, segment, encoded / settings.fps);
+        encoded = prepared;
+        report({ progress: 7 + (encoded / frameCount) * 90, phase: encoding, prepared, encoded });
       }
-      frames.push(lastFrame);
-      if (index % 4 === 0) report({ progress: 7 + 44 * (index + 1) / captureFrames, phase: 'Képkockák előállítása', prepared: index + 1 });
-    }
-    // WORKERFS reads the JPEG stream from a Blob without copying all frames into the FFmpeg heap.
-    inputMount = `/frames-${crypto.randomUUID()}`;
-    await ffmpeg.createDir(inputMount);
-    mounted = await ffmpeg.mount('WORKERFS', { blobs: [{ name: 'frames.mjpg', data: new Blob(frames) }] }, inputMount);
-    if (!mounted) throw new Error('Az FFmpeg nem tudta megnyitni a képkockákat.');
-    frames.length = 0;
-    report({ progress: 53, phase: encoding, prepared: frameCount });
-    ffmpeg.on('progress', progress);
-    const result = await ffmpeg.exec([
-      '-stats_period', '0.15', '-f', 'image2pipe', '-framerate', String(settings.fps), '-vcodec', 'mjpeg', '-i', `${inputMount}/frames.mjpg`,
-      '-vf', `tpad=stop_mode=clone:stop=${frameCount - captureFrames}`, '-frames:v', String(frameCount),
-      '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(settings.crf),
-      '-pix_fmt', 'yuv420p', '-threads', '1', '-movflags', '+faststart', outputFile,
-    ]).catch((error) => {
-      ffmpeg.terminate();
-      throw error;
+      source.close();
     });
+  } finally { finish(); }
+}
+
+async function encodeAvcBatch(batch, settings, container) {
+  const inputMount = '/frames';
+  const outputFile = 'segment.mp4';
+  let mounted = false;
+  try {
+    await ffmpeg.createDir(inputMount);
+    mounted = await ffmpeg.mount('WORKERFS', { blobs: [{ name: 'frames.mjpg', data: batch }] }, inputMount);
+    if (!mounted) throw new Error('Az FFmpeg nem tudta megnyitni a képkockákat.');
+    const result = await ffmpeg.exec([
+      '-f', 'image2pipe', '-framerate', String(settings.fps), '-vcodec', 'mjpeg', '-i', `${inputMount}/frames.mjpg`,
+      '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(settings.crf),
+      '-pix_fmt', 'yuv420p', '-threads', '1', outputFile,
+    ]);
     if (result !== 0) throw localizedError('Az FFmpeg nem tudta elkészíteni a(z) {0} fájlt.', container);
-    return new Blob([await ffmpeg.readFile(outputFile)], { type: mime });
+    return new Blob([await ffmpeg.readFile(outputFile)], { type: 'video/mp4' });
   } finally {
-    finish();
-    ffmpeg.off('progress', progress);
     if (ffmpeg.loaded) await Promise.allSettled([
-      inputMount && (async () => {
+      (async () => {
         if (mounted) await ffmpeg.unmount(inputMount);
         await ffmpeg.deleteDir(inputMount);
       })(),
