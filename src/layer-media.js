@@ -214,11 +214,11 @@ export function createLayerMedia(viewport, directVideo = false) {
   const dispose = (resource) => resource.then((item) => item.close(), () => {});
   let closed = false;
   return {
-    async frame(clip, time, sceneIndex, proxy) {
+    async frame(clip, time, sceneIndex, proxy, reader = clip.id) {
       const { file } = clip;
       const video = file.kind === 'video';
       const resources = video ? videos : images;
-      const key = video ? videoKey(sceneIndex, clip.id) : file.id;
+      const key = video ? videoKey(sceneIndex, reader) : file.id;
       if (!proxy && !files.has(file.id)) files.set(file.id, readLayerFile(file));
       if (!resources.has(key)) {
         resources.set(key, Promise.resolve(proxy ?? files.get(file.id)).then(async (blob) => {
@@ -242,8 +242,8 @@ export function createLayerMedia(viewport, directVideo = false) {
     retain(scenes) {
       const active = new Set();
       const visibleFiles = new Set();
-      for (const [scope, items] of scenes) for (const { clip, still } of items) {
-        if (clip.kind === 'video' && !still) active.add(videoKey(scope, clip.id));
+      for (const [scope, items] of scenes) for (const { clip, still, reader } of items) {
+        if (clip.kind === 'video' && !still) active.add(videoKey(scope, reader ?? clip.id));
         if (clip.file) visibleFiles.add(clip.file.id);
       }
       for (const [key, resource] of videos) {

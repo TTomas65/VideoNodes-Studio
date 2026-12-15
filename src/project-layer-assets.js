@@ -57,7 +57,7 @@ async function decodeDataUrl(value, mimeIsAllowed) {
 }
 
 async function decodeMask(value) {
-  const { first, rate, count, blocks, blockFrames = maskBlockFrames } = value ?? {};
+  const { first, rate, count, blocks, blockFrames = maskBlockFrames, still } = value ?? {};
   if (!Number.isFinite(first) || first < 0 || !Number.isFinite(rate) || rate <= 0 || rate > 120 ||
       !Number.isSafeInteger(count) || count < 1 || !Number.isInteger(blockFrames) || blockFrames < 1 ||
       blockFrames > maskBlockFrames || !Array.isArray(blocks) || blocks.length !== Math.ceil(count / blockFrames)) throw invalidAssets();
@@ -68,7 +68,7 @@ async function decodeMask(value) {
     if (header.frameCount !== Math.min(blockFrames, count - index * blockFrames) || header.frameRate !== rate) throw invalidAssets();
     decoded.push(blob);
   }
-  return { first, rate, count, blockFrames, blocks: decoded };
+  return { first, rate, count, blockFrames, blocks: decoded, ...(still === true && count === 1 && { still: true }) };
 }
 
 async function embeddedId(value) {

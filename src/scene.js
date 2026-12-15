@@ -1,6 +1,6 @@
 import { movingBackground, paintBackground, prepareBackgroundImage, usableBackground } from './background';
 import { sceneAt, sceneTime } from './timeline';
-import { drawTransition } from './transitions';
+import { dissolveOpacity, drawTransition } from './transitions';
 import { graphemeSegments } from './caption-format';
 import { layoutCaption } from './caption-layout';
 import { captionMotionOptions, captionTiming, isShowcaseCaptionEffect, liquidEffect, motionProgress, phaseFor } from './caption-motion';
@@ -12,6 +12,7 @@ import { paintTypewriterLine } from './caption-typewriter';
 import { applyCaptionKeyframes, captionExtensionFor } from './caption-extension';
 import { createLayerMedia } from './layer-media';
 import { compositionLayers, layerFramePlan } from './layer-composition';
+import { clipVisualEffect } from './layer-effects';
 import { mediaMotionFrames } from './media-motion';
 import { galleryEffects } from './media-motion-gallery';
 import { createMotionVideoPreview } from './media-motion-preview';
@@ -472,10 +473,44 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
   const context = canvas.getContext('2d');
   const { width, height } = canvas;
   let maskCanvas;
+  let effectSurfaces;
   let backgroundCanvas;
   let motionCanvas;
   let motionPainter;
   const drawers = new WeakMap();
+
+  function drawMedia(clip, time, media, box) {
+    const phase = clipVisualEffect(clip, time, fps);
+    const dissolve = phase?.effect === 'dissolve';
+    const composite = phase && !dissolve;
+    if (composite) effectSurfaces ??= Array.from({ length: 3 }, () => layerSurface(width, height));
+    const [image, black, blend] = composite ? effectSurfaces : [];
+    const target = image?.getContext('2d') ?? context;
+    if (image) target.clearRect(0, 0, width, height);
+    if (dissolve) {
+      target.save();
+      target.filter = `brightness(${dissolveOpacity(phase.progress, phase.options)})`;
+    }
+    if (clip.mask) {
+      maskCanvas ??= layerSurface(width, height);
+      paintMaskedVideo(target, maskCanvas, media.frame, media.mask, box, clip.mask.feather);
+    } else target.drawImage(media.frame, ...box);
+    if (dissolve) target.restore();
+    if (!composite) return;
+
+    // Keep the black plate within the source's alpha, including any object mask.
+    const plate = black.getContext('2d');
+    plate.clearRect(0, 0, width, height);
+    plate.fillStyle = '#000';
+    plate.fillRect(0, 0, width, height);
+    plate.globalCompositeOperation = 'destination-in';
+    plate.drawImage(image, 0, 0);
+    plate.globalCompositeOperation = 'source-over';
+    const effect = blend.getContext('2d');
+    effect.clearRect(0, 0, width, height);
+    drawTransition(effect, phase.effect, image, black, phase.progress, phase.options, true);
+    context.drawImage(blend, 0, 0);
+  }
 
   function prepareLayer(clip) {
     const backdrop = clip.background && prepareBackdrop(canvas, clip.background, images);
@@ -529,17 +564,12 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
         const h = frame.displayHeight ?? frame.videoHeight ?? frame.height;
         const scale = Math.max(width / w, height / h);
         const box = [(width - w * scale) / 2, (height - h * scale) / 2, w * scale, h * scale];
-        if (clip.mask) {
-          maskCanvas ??= layerSurface(width, height);
-          paintMaskedVideo(context, maskCanvas, frame, media.mask, box, clip.mask.feather);
-        } else {
-          if (transformed) {
-            context.beginPath();
-            context.rect(0, 0, width, height);
-            context.clip();
-          }
-          context.drawImage(frame, ...box);
+        if (transformed) {
+          context.beginPath();
+          context.rect(0, 0, width, height);
+          context.clip();
         }
+        drawMedia(clip, time, media, box);
       }
       if (transformed) context.restore();
     };
@@ -666,6 +696,7 @@ function makeGpuTimelinePainter(canvas, timeline, images, transparent, engine, d
   }
   function layer(item, frames, idleTime, edit) {
     const { clip, time } = item;
+    const phase = clipVisualEffect(clip, time, timeline.fps);
     const transform = edit?.id === clip.id ? edit.transform : clip.transform;
     const pose = transform && { x: .5 + transform.x, y: .5 + transform.y, angle: transform.rotation * Math.PI / 180, scale: transform.scale };
     if (clip.composition) {
@@ -678,8 +709,9 @@ function makeGpuTimelinePainter(canvas, timeline, images, transparent, engine, d
       output.addLayer(clip, pose, view => nested.finish(true, view));
     } else if (clip.kind === 'background' && usableBackground(clip.background)) {
       backgroundLayer(clip, clip.background, idleTime ?? Math.max(0, time - clip.start), pose);
-    } else if (clip.file && !clip.mask && !clip.background && frames?.get(clip)?.frame) {
-      output.add(clip, frames.get(clip).frame, pose, clip.kind === 'image');
+    } else if (clip.file && !clip.mask && !clip.background && frames?.get(clip)?.frame && (!phase || phase.effect === 'dissolve')) {
+      const display = phase ? { ...pose, brightness: dissolveOpacity(phase.progress, phase.options) } : pose;
+      output.add(clip, frames.get(clip).frame, display, clip.kind === 'image');
     } else {
       const source = raster(target => {
         rasterLayer ??= makeLayerDrawers(target, images, timeline.fps, spiral);
@@ -755,7 +787,7 @@ function makeTimelinePainter(canvas, timeline, images, transparent, spiral) {
 export function makeTimelineScene(canvas, timeline, images, { transparent = false, engine, preview = false, display, motionProxies } = {}) {
   const painters = [];
   const motions = timeline.scenes.flatMap(({ composition }) => [
-    composition?.motion, ...(composition?.layers.map(clip => clip.composition?.motion) ?? []),
+    composition?.motion, ...(composition?.layers.flatMap(clip => clip.disabled ? [] : [clip.composition?.motion]) ?? []),
   ]).filter(Boolean);
   const usesMesh = effect => effect === 'spiral' || Object.hasOwn(galleryEffects, effect);
   const spiral = motions.some(({ effect }) => usesMesh(effect)) ? makeSpiralPainter() : null;
@@ -863,6 +895,19 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
         return [sceneIndex, groups];
       });
       const groups = active.flatMap(([, groups]) => groups);
+      for (const group of groups) {
+        const offsets = new Map();
+        group.frames = group.frames.map((item) => {
+          const { clip, time, still, panel } = item;
+          if (clip.kind !== 'video' || still || panel) return item;
+          const reader = JSON.stringify([clip.file.id, Math.round((clip.offset - clip.start) * 1e6)]);
+          const timestamp = (Math.max(0, time - clip.start) + clip.offset).toFixed(7);
+          const previous = offsets.get(reader);
+          if (previous !== undefined && previous !== timestamp) return item;
+          offsets.set(reader, timestamp);
+          return { ...item, reader };
+        });
+      }
       const canPlayLive = (item) => (enabled && engine?.usable || item.panel?.spiral || item.panel?.gallery) && liveVideo?.handles(item);
       if (liveVideo) liveVideo.update(groups.map(({ scope, frames }) => ({ scope, frames: frames.filter(canPlayLive) })));
       else motionVideo?.close();
@@ -883,7 +928,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
           if (still && clip.kind === 'video') return [clip, { frame: await videoPoster(clip, time) }];
           const key = `${clip.file.id}:${time.toFixed(7)}`;
           const proxy = item.panel && motionProxies?.get(clip.file.id);
-          if (!decoded.has(key)) decoded.set(key, media.frame(clip, time, scope, proxy));
+          if (!decoded.has(key)) decoded.set(key, media.frame(clip, time, scope, proxy, item.reader));
           const [frame, mask] = await Promise.all([
             decoded.get(key),
             clip.mask && masks.at(clip.mask.id, time),

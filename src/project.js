@@ -333,6 +333,7 @@ export function editorSignalEdges(editorId, composition, edges) {
   }
   function collect(id, layers) {
     for (const clip of layers) {
+      if (clip.disabled) continue;
       if (clip.port) include(id, clip.port);
       if (clip.composition) collect(clip.sourceId, clip.composition.layers);
       if ((clip.kind === 'text' || clip.kind === 'text3d') && clip.background) include(clip.sourceId, backgroundPort);

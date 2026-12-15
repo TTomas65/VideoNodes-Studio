@@ -28,11 +28,11 @@ export function maskOutline(field, width, height) {
   return { path, width, height };
 }
 
-export function makeMaskReader({ first, rate, count, blocks, blockFrames = maskBlockFrames }) {
+export function makeMaskReader({ first, rate, count, blocks, blockFrames = maskBlockFrames, still = false }) {
   const loaded = new Map();
   let latest;
   return async (time) => {
-    const index = Math.floor((time - first) * rate + 1e-6);
+    const index = still ? 0 : Math.floor((time - first) * rate + 1e-6);
     if (index < 0 || index >= count) return null;
     if (latest?.index === index) return latest.outline;
     const block = Math.floor(index / blockFrames);

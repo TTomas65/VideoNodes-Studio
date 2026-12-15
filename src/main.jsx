@@ -2,7 +2,7 @@ import { countLabel, formatDate, formatNumber, languages, locale, message, setLa
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
-import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Save, Search, Settings, Settings2, Terminal, Trash2, X } from 'lucide-react';
+import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Redo2, Save, Search, Settings, Settings2, Terminal, Trash2, Undo2, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '@xyflow/react/dist/style.css';
@@ -28,6 +28,7 @@ import { Select } from './fields';
 import { backgroundCapabilityIssue, renderCapabilityIssue } from './browser-capabilities';
 import { SystemDiagnostics, useBrowserCapabilities } from './system-diagnostics';
 import { EditorNavigationContext } from './editor-navigation';
+import { useGraphHistory } from './use-graph-history';
 
 const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Budapest' };
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
@@ -35,7 +36,7 @@ const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUU
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.41 Beta';
+const version = '0.42 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -69,6 +70,7 @@ function App({ project }) {
   const [edges, setEdges, changeEdges] = useEdgesState(project.edges);
   const [groups, setGroups] = useState(project.groups);
   const [groupMode, setGroupMode] = useState(false);
+  const [groupMoving, setGroupMoving] = useState(false);
   const [finishGroupSelection, setFinishGroupSelection] = useState(false);
   const [groupMenu, setGroupMenu] = useState(null);
   const [name, setName] = useState(project.name);
@@ -93,7 +95,8 @@ function App({ project }) {
   const [rendering, setRendering] = useState(null);
   const [lastRenderStats, setLastRenderStats] = useState(null);
   const [previewSignals, setPreviewSignals] = useState(() => new Map());
-  const [outputs, setOutputs] = useState({});
+  const [{ outputs, pendingDownload }, setRendered] = useState({ outputs: {}, pendingDownload: null });
+  const retainedRenders = useRef(new Set());
   const [toast, setToast] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -122,6 +125,15 @@ function App({ project }) {
   const saving = useRef(false);
   const current = useRef({});
   current.current = { nodes, edges, groups, name, wireStyle };
+  const graphHistory = useGraphHistory(current.current, groupMoving || nodes.some(node => node.dragging || node.resizing), (snapshot) => {
+    setNodes(snapshot.nodes);
+    setEdges(snapshot.edges);
+    setGroups(snapshot.groups);
+    setWireStyle(snapshot.wireStyle);
+    setGroupMode(false);
+    setDirty(true);
+  });
+  const stepGraphHistory = graphHistory.step;
 
   const selected = nodes.find((node) => node.selected);
   const selectedEdge = edges.find((edge) => edge.selected);
@@ -177,11 +189,27 @@ function App({ project }) {
   }, [toast]);
 
   useEffect(() => {
-    const invalid = Object.entries(outputs).filter(([id, output]) => !sameRenderSignature(output.signature, sceneSignature(id, nodes, edges)));
+    const invalid = Object.entries(outputs)
+      .filter(([id, output]) => !sameRenderSignature(output.signature, sceneSignature(id, nodes, edges)))
+      .map(([id]) => id);
     if (invalid.length === 0) return;
-    for (const [, output] of invalid) releaseRender(output);
-    setOutputs((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !invalid.some(([removed]) => removed === id))));
+    setRendered((state) => ({ ...state, outputs: Object.fromEntries(Object.entries(state.outputs)
+      .filter(([id, output]) => !invalid.includes(id) || output !== outputs[id])) }));
   }, [nodes, edges, outputs]);
+
+  useEffect(() => {
+    const retained = new Set(Object.values(outputs));
+    if (pendingDownload) retained.add(pendingDownload);
+    for (const output of retainedRenders.current) {
+      if (!retained.has(output)) releaseRender(output);
+    }
+    retainedRenders.current = retained;
+  }, [outputs, pendingDownload]);
+
+  useEffect(() => () => {
+    for (const output of retainedRenders.current) releaseRender(output);
+    retainedRenders.current.clear();
+  }, []);
 
   const save = useCallback(async () => {
     if (saving.current) return;
@@ -222,12 +250,19 @@ function App({ project }) {
         setGroupMode(false);
       }
       if (!event.ctrlKey && !event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (!event.defaultPrevented && !event.altKey && ['z', 'y'].includes(key) && !editorNodeId && !document.querySelector('dialog[open]')
+        && !event.target.closest?.('input, textarea, select, [contenteditable]')) {
+        event.preventDefault();
+        if (!event.repeat) stepGraphHistory(event.shiftKey || key === 'y');
+        return;
+      }
       if (event.key.toLowerCase() === 's') { event.preventDefault(); save(); }
       if (event.key.toLowerCase() === 'k') { event.preventDefault(); searchInput.current?.focus(); }
     }
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [save]);
+  }, [save, editorNodeId, stepGraphHistory]);
 
   const createGroup = useCallback((cards) => {
     const members = cards.filter((card) => card.selected).map(({ id }) => id);
@@ -292,6 +327,7 @@ function App({ project }) {
   }
 
   function moveGroup(positions, dx, dy) {
+    setGroupMoving(true);
     setNodes((previous) => previous.map((card) => {
       const start = positions.get(card.id);
       return start ? { ...card, position: { x: start.x + dx, y: start.y + dy } } : card;
@@ -392,6 +428,14 @@ function App({ project }) {
     announce("Kapcsolat törölve.");
   }
 
+  function restoreEdge(edge) {
+    const { nodes, edges } = current.current;
+    if (!canConnect(edge, nodes, edges)) return false;
+    setEdges((old) => addEdge({ ...edge, selected: false }, old));
+    setDirty(true);
+    return true;
+  }
+
   function deleteNode(id) {
     const node = nodes.find((item) => item.id === id);
     if (!node) return;
@@ -461,6 +505,8 @@ function App({ project }) {
   }
 
   function loadProject(next, fitOptions) {
+    graphHistory.reset();
+    setGroupMoving(false);
     setNodes(next.nodes.map((node, index) => ({ ...localizeDefaultCaption(node), selected: index === 0 })));
     setEdges(next.edges);
     setGroups(next.groups);
@@ -469,8 +515,7 @@ function App({ project }) {
     setGroupMenu(null);
     setEditorNodeId(null);
     setWireStyle(next.wireStyle);
-    for (const output of Object.values(outputs)) releaseRender(output);
-    setOutputs({});
+    setRendered((state) => ({ ...state, outputs: {} }));
     setName(next.name);
     setDirty(true);
     requestAnimationFrame(() => {
@@ -550,23 +595,19 @@ function App({ project }) {
     try {
       const { renderVideo } = await import('./render');
       const { blob, stats, dispose } = await renderVideo(timeline, settings, report);
-      if (!sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges))) {
-        await dispose();
-        announce("A jelenet megváltozott a renderelés alatt. Indíts új renderelést.", 'info', 'FFmpeg');
-        setToast("A jelenet megváltozott. Indíts új renderelést.");
-        return;
-      }
+      const currentScene = sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges));
       const url = URL.createObjectURL(blob);
       const scenes = renderSceneProgress(timeline, timeline.frameCount, timeline.frameCount);
       const output = { url, dispose, signature, format: settings.format, name: `${fileStem(state.name)}.${settings.format}`, duration: timeline.duration, scenes };
-      const previous = outputs[id];
-      setOutputs((old) => ({ ...old, [id]: output }));
+      setRendered((state) => ({
+        outputs: currentScene ? { ...state.outputs, [id]: output } : state.outputs,
+        pendingDownload: output,
+      }));
       setLastRenderStats(stats);
-      if (previous) releaseRender(previous);
       const sizeInMB = blob.size / 1024 ** 2;
       announce(message('A videó elkészült · {0} · {1} MB', container,
         () => formatNumber(sizeInMB, { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'success', 'FFmpeg');
-      setToast("A videó elkészült.");
+      setToast(currentScene ? "A videó elkészült." : "A videó a jelenet korábbi állapotából készült el.");
     } catch (error) {
       announce(message('Renderelési hiba · {0}', error?.uiMessage ?? message(error?.message ?? String(error))), 'error', 'FFmpeg');
       setToast("A renderelés sikertelen. A részletek a konzolban láthatók.");
@@ -579,6 +620,7 @@ function App({ project }) {
   const download = (output) => {
     output.downloadUntil = Date.now() + 60_000;
     saveFile(output.url, output.name);
+    setRendered((state) => state.pendingDownload === output ? { ...state, pendingDownload: null } : state);
   };
   const startRender = () => runRender(selected?.type === 'render' ? selected.id : undefined);
   const repositoryLabel = t('GitHub-repozitórium megnyitása új lapon');
@@ -605,6 +647,10 @@ function App({ project }) {
         </div>
       </div>
       {fullView && <AiWorkspaceStatus />}
+      {pendingDownload && <button type="button" className="button header-render-download" title={pendingDownload.name}
+        onClick={() => download(pendingDownload)}>
+        <ArrowDownToLine size={15} aria-hidden="true" /><span>{t("Videó letöltése")}</span>
+      </button>}
       {fullView ? <div className="compact-actions" role="group" aria-label={t("Teljes nézet eszközei")}>
         <IconButton icon={PanelLeft} title={t("Kártyatár")} aria-pressed={showSidebar} onClick={() => toggleTemporaryPanel('sidebar')} />
         <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={showInspector} onClick={() => toggleTemporaryPanel('inspector')} />
@@ -661,11 +707,13 @@ function App({ project }) {
         <div className="flow-canvas" ref={canvas} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/present-fflow')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
           <EditorNavigationContext.Provider value={{ destinations: editorDestinations, open: openSourceEditor }}>
-          <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
+          <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, restoreEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
             editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, applyCardTemplate }}>
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               defaultViewport={project.viewport}
-              minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false} deleteKeyCode={menuGroup ? null : ['Backspace', 'Delete']}
+              minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false}
+              deleteKeyCode={menuGroup || editorNodeId ? null : ['Backspace', 'Delete']}
+              onBeforeDelete={() => !editorNodeId && !document.querySelector('dialog[open]')}
               zoomOnDoubleClick={false} onMove={(_, viewport) => setZoom(viewport.zoom)} onInit={(instance) => setZoom(instance.getZoom())}
               selectionOnDrag={groupMode} selectionMode={groupMode ? SelectionMode.Partial : SelectionMode.Full} panOnDrag={!groupMode}
               onSelectionEnd={() => { if (groupMode) setFinishGroupSelection(true); }}
@@ -684,7 +732,7 @@ function App({ project }) {
                 'handle.ariaLabel': t('Csatlakozó'),
               }}>
               <Background gap={canvasGrid} size={canvasDot} offset={canvasDot / 2 - canvasGrid / 2} color="#f0f2f9b3" />
-              <CardGroupOverlay groups={groups} nodes={nodes} flow={flow} onMove={moveGroup} selecting={groupMode}
+              <CardGroupOverlay groups={groups} nodes={nodes} flow={flow} onMove={moveGroup} onMoveEnd={() => setGroupMoving(false)} selecting={groupMode}
                 onOpen={(id, anchor) => setGroupMenu({ id, anchor })} />
               {nodes.length > 0 && <MiniMap position="bottom-right" ariaLabel={t("Vászon térképe")} nodeColor={(node) => node.type === 'video' ? '#829cc2' : '#929aa4'} nodeBorderRadius={6} maskColor="rgba(18,20,23,.53)" pannable zoomable />}
             </ReactFlow>
@@ -702,6 +750,12 @@ function App({ project }) {
                 disabled={!nodes.length} onClick={arrangeWorkspace} />
               <IconButton icon={CornerDownRight} title={t("Derékszögű összekötések")} aria-pressed={wireStyle === 'orthogonal'} onClick={toggleWireStyle} />
               <IconButton icon={Group} title={t("Kártyák csoportosítása")} disabled={nodes.length < 2} aria-pressed={groupMode} onClick={toggleGroupSelection} />
+            </div>
+            <div className="canvas-arrangement" role="group" aria-label={t("Vászon szerkesztési előzményei")}>
+              <IconButton icon={Undo2} title={t("Visszavonás")} aria-keyshortcuts="Control+Z Meta+Z"
+                disabled={!graphHistory.canUndo} onClick={() => stepGraphHistory()} />
+              <IconButton icon={Redo2} title={t("Újra végrehajtás")} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+                disabled={!graphHistory.canRedo} onClick={() => stepGraphHistory(true)} />
             </div>
           </div>
           {groupMode && <div className="group-selection-hint" role="status">{t("Húzz kijelölőkeretet legalább két kártya köré.")} <kbd>Esc</kbd> {t("a kilépéshez.")}</div>}

@@ -1,6 +1,7 @@
 import { captionDuration } from './caption-motion.js';
 import { isDefaultLayerTransform, readLayerTransform } from './layer-transform.js';
 import { text3DDuration } from './text3d-motion.js';
+import { readLayerEffects } from './layer-effects';
 
 export const compositionFps = 30;
 export const clipFrame = 1 / compositionFps;
@@ -10,7 +11,7 @@ export const layerPort = (index) => `layer-${String(index + 1).padStart(2, '0')}
 export const layerTrackId = (clip) => clip.trackId ?? clip.id;
 export const isVisualLayer = ({ kind }) => ['image', 'video', 'text', 'text3d', 'background', 'mediaMotion'].includes(kind);
 export const compositionLayers = (composition) => (composition?.layers ?? []).flatMap((clip) =>
-  clip.composition ? compositionLayers(clip.composition) : [clip]);
+  clip.disabled ? [] : clip.composition ? compositionLayers(clip.composition) : [clip]);
 
 const seconds = (value, fallback = 0) => Number.isFinite(value) ? Math.min(86400, Math.max(0, value)) : fallback;
 const fileTypes = ['image', 'video', 'audio'];
@@ -37,12 +38,17 @@ export function readLayerEditor(value) {
     const stored = typeof file?.id === 'string' && typeof file.name === 'string' && fileTypes.includes(file.kind);
     if (!link && !stored) return [];
     ids.add(clip.id);
-    const mask = stored && file.kind === 'video' && typeof clip.mask?.id === 'string' && clip.mask.id
+    const mask = stored && (file.kind === 'video' || file.kind === 'image') && typeof clip.mask?.id === 'string' && clip.mask.id
       ? { id: clip.mask.id, feather: Math.min(100, seconds(clip.mask.feather, defaultMaskFeather)) } : null;
     const transform = readLayerTransform(clip.transform);
+    const effects = readLayerEffects(clip.effects);
     return [{
       id: clip.id, ...(typeof clip.trackId === 'string' && { trackId: clip.trackId }),
       ...(mask && { mask }),
+      ...(clip.disabled === true && { disabled: true }),
+      ...(typeof clip.audioMuted === 'boolean' && { audioMuted: clip.audioMuted }),
+      ...(typeof clip.audioTrackId === 'string' && { audioTrackId: clip.audioTrackId }),
+      ...(effects && { effects }),
       ...(!isDefaultLayerTransform(transform) && { transform }),
       start: seconds(clip.start), offset: seconds(clip.offset),
       duration: clip.duration == null ? null : Math.max(clipFrame, seconds(clip.duration, clipFrame)),
@@ -136,7 +142,7 @@ export function layerFramePlan(composition, time, fps) {
   return composition.layers.flatMap((clip) => {
     const transition = active.get(clip.id);
     if (transition) return [transition];
-    return isVisualLayer(clip) && !reserved.has(layerTrackId(clip)) && !hidden.has(clip.id) && layerAt(clip, time)
+    return !clip.disabled && isVisualLayer(clip) && !reserved.has(layerTrackId(clip)) && !hidden.has(clip.id) && layerAt(clip, time)
       ? [{ clip, time }] : [];
   });
 }
@@ -180,33 +186,44 @@ export function makeLayerComposition(settings, sources) {
     return [{ ...edit, edit, kind, data, background: source?.background, backgroundId: source?.backgroundId, duration, end: start + duration }];
   });
   const foregroundEnd = clips.reduce((end, clip) => clip.duration && clip.kind !== 'transition' ? Math.max(end, clip.end) : end, 0);
+  const soundClock = ({ file, start, offset }) => JSON.stringify([file.id, Math.round((offset - start) * 1e6)]);
+  const originalVideo = Map.groupBy(clips.filter(clip => !clip.mask && hasVideoSound(clip)), soundClock);
   const layers = clips.map((clip) => {
+    if (clip.mask && clip.audioTrackId == null && hasVideoSound(clip)) {
+      const source = originalVideo.get(soundClock(clip))?.find(original => original.end > clip.start && original.start < clip.end);
+      if (source) return { ...clip, audioTrackId: source.audioTrackId ?? layerTrackId(source) };
+    }
     if (clip.duration) return clip;
     const duration = Math.max(4, foregroundEnd - clip.start);
     return { ...clip, duration, end: clip.start + duration };
   });
   const duration = layers.reduce((end, clip) => Math.max(end, clip.end), 0);
-  const composition = { layout, layers, duration, transitions: transitionPairs(layers) };
+  const composition = { layout, layers, duration, transitions: transitionPairs(layers.filter(clip => !clip.disabled)) };
   cache.set(settings, { sources, composition });
   return composition;
 }
 
 export function layerSound(clip) {
-  if (clip.kind === 'audio') return clip.file ? { file: clip.file } : clip.data;
-  if (clip.kind === 'video' && clip.file.hasAudio && !clip.mask) return { file: clip.file };
+  if (hasVideoSound(clip) && !videoSoundMuted(clip)) return { file: clip.file };
+  if (clip.kind === 'audio' && !clip.disabled) return clip.file ? { file: clip.file } : clip.data;
   return null;
 }
 
+export const hasVideoSound = (clip) => clip.kind === 'video' && clip.file?.hasAudio === true;
+export const videoSoundMuted = (clip) => clip.audioMuted ?? Boolean(clip.mask);
+
 export function makeMaskedLayer(clip, { id, mask, start, duration, feather }) {
   return { id, file: clip.file, start: clip.start + start, offset: clip.offset + start, duration,
-    transform: clip.transform, mask: { id: mask, feather } };
+    transform: clip.transform, effects: clip.effects, mask: { id: mask, feather },
+    ...(hasVideoSound(clip) && { audioMuted: true, audioTrackId: clip.audioTrackId ?? layerTrackId(clip) }) };
 }
 
 export function splitLayer(clip, time, id) {
   const cut = time - clip.start;
   if (!canSplitLayer(clip.kind) || cut < clipFrame - 1e-7 || clip.duration - cut < clipFrame - 1e-7) return null;
   return [
-    { ...clip.edit, duration: cut },
-    { ...clip.edit, id, trackId: clip.trackId ?? clip.id, start: time, offset: clip.offset + cut, duration: clip.duration - cut },
+    { ...clip.edit, duration: cut, effects: clip.effects?.entrance ? { entrance: clip.effects.entrance } : undefined },
+    { ...clip.edit, id, trackId: clip.trackId ?? clip.id, start: time, offset: clip.offset + cut, duration: clip.duration - cut,
+      effects: clip.effects?.exit ? { exit: clip.effects.exit } : undefined },
   ];
 }

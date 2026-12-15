@@ -16,6 +16,7 @@ const snap = (value) => Math.round(value * fps) / fps;
 const errors = {
   'mask-gpu-unavailable': 'A követéshez FP16-képes WebGPU és videódekódolás szükséges.',
   'mask-video-unavailable': 'Ezt a videóformátumot a böngésző nem tudja dekódolni a maszkoláshoz.',
+  'mask-image-unavailable': 'A forrásképet nem sikerült megnyitni a maszkoláshoz.',
   'mask-empty': 'A kijelölés üres. Adj hozzá egy pontot vagy ecsetvonást az objektumon.',
   'mask-download-error': 'A modell letöltése megszakadt.',
   'mask-runtime-error': 'A SAM 2.1 futtatása sikertelen. Ellenőrizd a böngészőképességeket és a modell letöltését.',
@@ -23,10 +24,18 @@ const errors = {
 export const maskCanStart = (capabilities) =>
   capabilities?.webgpu?.status !== 'off' && capabilities?.webgpu?.shaderF16 !== false;
 
-function Feather({ value, onChange }) {
+function Feather({ value, onChange, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  const displayed = draft ?? value;
+  const commit = (event) => {
+    if (!onCommit || draft === null) return;
+    setDraft(null);
+    onCommit(Number(event.currentTarget.value));
+  };
   return <label className="mask-field">
-    <span>{t('Szél lágyítása')} <output>{value}%</output></span>
-    <RangeInput value={value} aria-label={t('Szél lágyítása')} onChange={(event) => onChange(Number(event.target.value))} />
+    <span>{t('Szél lágyítása')} <output>{displayed}%</output></span>
+    <RangeInput value={displayed} aria-label={t('Szél lágyítása')} onChange={(event) => (onChange ?? setDraft)(Number(event.target.value))}
+      onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
   </label>;
 }
 
@@ -34,21 +43,23 @@ function ToolButton({ icon: Icon, children, ...props }) {
   return <button type="button" className="mask-control" {...props}><Icon size={15} />{children}</button>;
 }
 
-export function VideoToolbox({ clip, open, onToggle, stage, time, capabilities, onAdd, onFeather }) {
+export function VideoToolbox({ clip, open, onToggle, stage, time, capabilities, onAdd, onFeather, children }) {
   const content = useId();
-  const video = clip?.kind === 'video';
+  const maskable = clip?.kind === 'video' || clip?.kind === 'image';
   return <section className="video-editor-media layer-toolbox" aria-label={t('Eszköztár')}>
     <div className="video-editor-panel-bar"><h3>{t('Eszköztár')}</h3></div>
     <div className="layer-toolbox-body">
-      {video ? <>
+      {maskable && <>
         <button type="button" className="button mask-toggle" aria-expanded={open} aria-controls={open ? content : undefined}
           onClick={onToggle}><ScanLine size={17} />{t('Maszkolás2')}<ChevronDown className="mask-chevron" size={14} /></button>
         {open && <div className="mask-tool-controls" id={content}>
-          {clip.mask ? <Feather value={clip.mask.feather} onChange={(value) => onFeather(clip, value)} />
+          {clip.mask ? <Feather value={clip.mask.feather} onCommit={(value) => onFeather(clip, value)} />
             : <MaskTool key={`${clip.id}:${clip.offset}:${clip.duration}`} clip={clip}
               stage={stage} time={time} capabilities={capabilities} onAdd={onAdd} />}
         </div>}
-      </> : <p className="video-media-empty">{t('Jelölj ki egy videóklipet az idővonalon.')}</p>}
+      </>}
+      {children}
+      {!maskable && clip?.kind !== 'audio' && <p className="video-media-empty">{t('Jelölj ki egy kép-, videó- vagy hangklipet az idővonalon.')}</p>}
     </div>
   </section>;
 }
@@ -73,7 +84,8 @@ function MaskTool({ clip, stage, time, capabilities, onAdd }) {
   const [notice, setNotice] = useState(null);
   const [retry, setRetry] = useState(null);
   const busy = Boolean(progress);
-  const last = Math.max(0, Math.floor((clip.duration - 1e-7) * fps) / fps);
+  const still = clip.kind === 'image';
+  const last = still ? 0 : Math.max(0, Math.floor((clip.duration - 1e-7) * fps) / fps);
   const position = Math.max(0, Math.min(last, snap(time - clip.start)));
   const shownPrompt = prompt?.at === position ? prompt : null;
   const validPrompt = prompt?.points.some((point) => point.label === 1);
@@ -152,7 +164,7 @@ function MaskTool({ clip, stage, time, capabilities, onAdd }) {
         fail('mask-runtime-error');
         stop();
       };
-      activeWorker.postMessage({ channel: 'videonodes-mask', operation: kind, modelId: model, fileId: clip.file.id, blob, range, blockFrames: maskBlockFrames,
+      activeWorker.postMessage({ channel: 'videonodes-mask', operation: kind, modelId: model, fileId: clip.file.id, kind: clip.kind, blob, range, blockFrames: maskBlockFrames,
         seedTime: clip.offset + selection.at, points: selection.points, strokes: selection.strokes });
     } catch (issue) {
       fail(issue.uiMessage ?? 'mask-runtime-error');
@@ -211,11 +223,12 @@ function MaskTool({ clip, stage, time, capabilities, onAdd }) {
     setProgress(null);
   }
 
-  if (!maskCanStart(capabilities)) return <p className="mask-tool-status" role="status">{t(errors['mask-gpu-unavailable'])}</p>;
+  if (!maskCanStart(capabilities)) return <p className="mask-tool-status" role="status">{t(still
+    ? 'A kép maszkolásához FP16-képes WebGPU szükséges.' : errors['mask-gpu-unavailable'])}</p>;
 
   return <>
     <label className="mask-field">
-      <span>{t('Követőmodell')}</span>
+      <span>{t(still ? 'Maszkolómodell' : 'Követőmodell')}</span>
       <Select value={modelId} disabled={busy} onChange={(event) => {
         const next = event.target.value;
         setModelId(next);
@@ -237,12 +250,12 @@ function MaskTool({ clip, stage, time, capabilities, onAdd }) {
     {mode === 'brush' && <label className="mask-field"><span>{t('Ecsetméret')} <output>{brush}</output></span>
       <RangeInput min={3} max={60} value={brush} disabled={busy} aria-label={t('Ecsetméret')} onChange={(event) => setBrush(Number(event.target.value))} />
     </label>}
-    <p className="mask-help">{t('Állj egy képkockára, és jelöld ki az objektumot a forrásvideón.')}</p>
+    <p className="mask-help">{t(still ? 'Jelöld ki az objektumot a forrásképen.' : 'Állj egy képkockára, és jelöld ki az objektumot a forrásvideón.')}</p>
     <div className="mask-mode-group">
       <ToolButton icon={Undo2} disabled={busy || !history.current.length} onClick={undoPrompt}>{t('Visszavonás')}</ToolButton>
       <ToolButton icon={Trash2} disabled={busy || !prompt} onClick={() => editPrompt(null)}>{t('Törlés')}</ToolButton>
     </div>
-    <div className="mask-interval" role="group" aria-label={t('Követési tartomány a klipen belül')}>
+    {!still && <div className="mask-interval" role="group" aria-label={t('Követési tartomány a klipen belül')}>
       <label>{t('Kezdet')}<Seconds value={Number(from.toFixed(3))} min={0} max={Math.max(0, to - clipFrame)}
         label={t('Követés kezdete')} disabled={busy} onChange={(value) => {
           setFrom(Math.max(0, Math.min(snap(value), Math.floor((to - clipFrame + 1e-7) * fps) / fps)));
@@ -253,15 +266,16 @@ function MaskTool({ clip, stage, time, capabilities, onAdd }) {
           setTo(Math.min(clip.duration, Math.max(from + clipFrame, snap(value))));
           setResult(null);
         }} /></label>
-    </div>
+    </div>}
     <Feather value={feather} onChange={setFeather} />
     {validPrompt && !seedInRange && <p className="mask-tool-status">{t('A kijelölési képkockának a követési tartományba kell esnie.')}</p>}
     {notice && <p className="mask-tool-status" role="status">{t(notice)}</p>}
     {retry && <ToolButton icon={RotateCcw} onClick={() => void run(retry.kind, retry.selection, retry.model)}>{t('Maszkolás újrapróbálása')}</ToolButton>}
-    {result && !busy && <p className="mask-help" role="status">{t('A maszk elkészült. A lejátszófejjel ellenőrizheted a kivágást.')}</p>}
+    {result && !busy && <p className="mask-help" role="status">{t(still
+      ? 'A maszk elkészült.' : 'A maszk elkészült. A lejátszófejjel ellenőrizheted a kivágást.')}</p>}
     {progress && <MaskProgress progress={progress} onCancel={cancel} />}
     <button type="button" className="button mask-action" disabled={busy || !seedInRange}
-      onClick={() => { setResult(null); void run('track', prompt); }}><ScanLine size={16} />{t('Objektum követése')}</button>
+      onClick={() => { setResult(null); void run('track', prompt); }}><ScanLine size={16} />{t(still ? 'Objektum maszkolása' : 'Objektum követése')}</button>
     <button type="button" className="button mask-action" disabled={busy || !result}
       onClick={() => void applyMask()}><Layers3 size={16} />{t('Kivágás új rétegre')}</button>
     {stage && createPortal(<MaskSourcePreview clip={clip} time={clip.offset + position}

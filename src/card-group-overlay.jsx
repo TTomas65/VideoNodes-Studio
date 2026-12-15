@@ -6,7 +6,7 @@ import { cardGroupBounds } from './graph-layout';
 import { groupColors, maxGroupNameLength, maxGroupOpacity, minGroupOpacity } from './card-groups';
 import { RangeInput } from './range-input';
 
-function GroupFrame({ group, cards, flow, onMove, onOpen, selecting }) {
+function GroupFrame({ group, cards, flow, onMove, onMoveEnd, onOpen, selecting }) {
   const drag = useRef(null);
   if (!cards.length) return null;
   const { x, y, width, height } = cardGroupBounds(cards);
@@ -34,7 +34,10 @@ function GroupFrame({ group, cards, flow, onMove, onOpen, selecting }) {
 
   return <div className="card-group-frame" style={{ left: x, top: y, width, height,
     '--group-color': groupColors[group.color][1], '--group-opacity': `${group.opacity}%` }}>
-    <div className="card-group-heading nodrag nopan" onPointerDown={startDrag} onPointerMove={move} onLostPointerCapture={() => { drag.current = null; }}>
+    <div className="card-group-heading nodrag nopan" onPointerDown={startDrag} onPointerMove={move} onLostPointerCapture={() => {
+      if (drag.current?.moved) onMoveEnd();
+      drag.current = null;
+    }}>
       <span className="brand-name card-group-name" title={group.name}>{group.name}</span>
       <button type="button" className="icon-button card-group-menu-button nokey" title={t("Csoport beállításai")}
         aria-label={t("{0} beállításai", group.name)} aria-haspopup="dialog"
@@ -43,11 +46,12 @@ function GroupFrame({ group, cards, flow, onMove, onOpen, selecting }) {
   </div>;
 }
 
-export function CardGroupOverlay({ groups, nodes, flow, onMove, onOpen, selecting }) {
+export function CardGroupOverlay({ groups, nodes, flow, onMove, onMoveEnd, onOpen, selecting }) {
   if (!groups.length) return null;
   const byId = new Map(nodes.map((node) => [node.id, node]));
   return <ViewportPortal>{groups.map((group) => <GroupFrame key={group.id} group={group}
-    cards={group.members.map((id) => byId.get(id)).filter(Boolean)} flow={flow} onMove={onMove} onOpen={onOpen} selecting={selecting} />)}</ViewportPortal>;
+    cards={group.members.map((id) => byId.get(id)).filter(Boolean)} flow={flow} onMove={onMove} onMoveEnd={onMoveEnd}
+    onOpen={onOpen} selecting={selecting} />)}</ViewportPortal>;
 }
 
 export function CardGroupDialog({ group, anchor, onClose, onApply, onDissolve }) {

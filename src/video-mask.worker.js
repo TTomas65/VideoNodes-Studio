@@ -6,20 +6,26 @@ let source;
 let held;
 let ready;
 
-function checkRuntime() {
+function checkRuntime(kind) {
+  if (kind === 'image' ? !self.VideoFrame : !self.VideoDecoder) throw new Error('mask-gpu-unavailable');
   ready ??= (async () => {
-    if (!self.isSecureContext || !navigator.gpu || !self.VideoDecoder) throw new Error('mask-gpu-unavailable');
+    if (!self.isSecureContext || !navigator.gpu) throw new Error('mask-gpu-unavailable');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter?.features.has('shader-f16')) throw new Error('mask-gpu-unavailable');
   })();
   return ready;
 }
 
-async function openSource(id, blob) {
+async function openSource(id, blob, kind) {
   if (source && source.id === id) return source;
-  source?.input.dispose();
+  source?.input?.dispose();
+  source?.image?.close();
   source = null;
   held = null;
+  if (kind === 'image') {
+    const image = await createImageBitmap(blob).catch(() => { throw new Error('mask-image-unavailable'); });
+    return source = { id, image, width: image.width, height: image.height, first: 0 };
+  }
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
@@ -52,11 +58,29 @@ async function loadModel(modelId, report) {
   }
 }
 
-async function processRequest({ operation, modelId, fileId, blob, seedTime, points, strokes, range, blockFrames }, report) {
-  await checkRuntime();
-  const { track, width, height, first: firstImage } = await openSource(fileId, blob);
+async function processRequest({ operation, modelId, fileId, kind, blob, seedTime, points, strokes, range, blockFrames }, report) {
+  await checkRuntime(kind);
+  const { track, image, width, height, first: firstImage } = await openSource(fileId, blob, kind);
   const model = await loadModel(modelId, report);
   const correct = (mask) => paintMask(mask, strokes, width / height);
+  if (image) {
+    if (held?.model !== model || held.fileId !== fileId || !model.holding) {
+      const frame = new VideoFrame(image, { timestamp: 0 });
+      try { await model.hold(frame, 0); }
+      finally { frame.close(); }
+      held = { model, fileId, timestamp: 0 };
+    }
+    const mask = correct(await model.preview(points));
+    const field = fieldFrom(mask);
+    const present = !maskIsEmpty(mask);
+    if (operation === 'preview') return { value: { field, size: mask.size, present }, transfer: [field.buffer] };
+    if (!present) throw new Error('mask-empty');
+    const block = encodeMaskFile({
+      gridWidth: mask.size, gridHeight: mask.size, width, height, frameRate: range.rate,
+      recipe: { model: model.model.repo, source: fileId, first: 0, seedFrame: 0, points, strokes },
+    }, [{ field, score: mask.score, iou: mask.iou }]);
+    return { value: { first: 0, rate: range.rate, count: 1, blocks: [block], blockFrames, still: true } };
+  }
   if (operation === 'preview') {
     const timestamp = Math.max(firstImage, seedTime);
     if (held?.model !== model || held.timestamp !== timestamp || held.fileId !== fileId || !model.holding) {

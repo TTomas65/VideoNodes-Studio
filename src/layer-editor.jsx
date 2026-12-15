@@ -1,17 +1,22 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Box, Film, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, SkipBack, SkipForward, Trash2, Type, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box, Eye, EyeOff, Film, Focus, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, SkipBack, SkipForward, Trash2, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { AudioMeters } from './audio-editing';
 import { movingBackground } from './background';
 import { captionPosterTime, captionTiming } from './caption-motion';
 import { Seconds } from './fields';
 import { countLabel, formatNumber, locale, t, useLanguage } from './i18n';
-import { canSplitLayer, clipFrame, compositionFps, isVisualLayer, layerTrackId as trackId, makeLayerComposition, makeMaskedLayer, splitLayer } from './layer-composition';
+import { canSplitLayer, clipFrame, compositionFps, hasVideoSound, isVisualLayer, layerTrackId as trackId,
+  makeLayerComposition, makeMaskedLayer, splitLayer, videoSoundMuted } from './layer-composition';
+import { clipPhase, clipPhases } from './layer-effects';
+import { ClipEffectMarker, ClipEffectTools } from './layer-effect-tools';
 import { inspectLayerFile } from './layer-media';
 import { LayerMediaBin } from './layer-media-bin';
 import { defaultLayerTransform, isDefaultLayerTransform } from './layer-transform';
 import { LayerTransformControls } from './layer-transform-controls';
 import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { tickLabel } from './timeline-ruler';
+import { TimelineViewRange } from './timeline-view-range';
 import { usePlayback, usePlaybackFocus } from './playback';
 import { Preview } from './preview';
 import { defaults, editorSignalEdges, label } from './project';
@@ -25,9 +30,11 @@ import './layer-editor.css';
 
 const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, transition: Shuffle, mediaMotion: Images };
 const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció' };
-const zooms = [36, 64, 100, 160, 240, 360];
+const labelWidth = 178;
+const initialScale = 100;
 const fps = compositionFps;
 const monitorSize = { width: 960, height: 540 };
+const historyLimit = 40;
 const snap = (value) => Math.round(value * fps) / fps;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const seconds = (value) => t('{0} mp', formatNumber(value, { maximumFractionDigits: 2 }));
@@ -57,7 +64,8 @@ function moveTrack(layout, ids, from, to) {
 }
 
 function editClip(layout, clip, change) {
-  return layout.map((edit) => edit.id === clip.id ? { ...edit, ...change } : edit);
+  return layout.map((edit) => edit.id === clip.id && Object.entries(change).some(([key, value]) => edit[key] !== value)
+    ? { ...edit, ...change } : edit);
 }
 
 function moveStart(track, clip, requested) {
@@ -83,27 +91,32 @@ function LayerMonitor({ timeline, time, playing, ambient, layerEdit }) {
     idleTime={ambient ? animation.time : undefined} size={monitorSize.width} layerEdit={layerEdit} transparent label={t('Videó előnézete')} />;
 }
 
-function LayerTimeline({ layout, layers, time, duration, zoom, selected, onSelect, onFocusClip, onSeek, onDraft, onCommit, onCancel }) {
+function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, visible, minimum, selected, activeTool,
+  onSelect, onFocusClip, onEffect, onToggleTrack, onToggleSound, onWidth, onViewStart, onView, onSeek, onDraft, onCommit, onCancel }) {
+  const scrollId = useId();
   const scroll = useRef(null);
   const tracksRoot = useRef(null);
   const ruler = useRef(null);
   const gesture = useRef(null);
-  const [width, setWidth] = useState(0);
   const [moving, setMoving] = useState(null);
   const [destinationRow, setDestinationRow] = useState(-1);
   const tracks = Map.groupBy(layers, trackId);
   const ids = [...tracks.keys()];
-  const px = zooms[zoom];
-  const labelWidth = 152;
-  const length = Math.max(10, Math.ceil(duration + 3), Math.ceil((width - labelWidth) / px));
-  const tickStep = Math.max(.25, 2 ** Math.ceil(Math.log2(Math.max(75 / px, length / 180))));
-  const ticks = Array.from({ length: Math.floor(length / tickStep) + 1 }, (_, index) => index * tickStep);
+  const tickStep = Math.max(.25, 2 ** Math.ceil(Math.log2(Math.max(75 / px, visible / 180))));
+  const firstTick = Math.max(0, Math.floor(viewStart / tickStep) - 1);
+  const lastTick = Math.min(Math.floor(extent / tickStep), Math.ceil((viewStart + visible) / tickStep) + 1);
+  const ticks = Array.from({ length: lastTick - firstTick + 1 }, (_, index) => (firstTick + index) * tickStep);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(() => onWidth(scroll.current.clientWidth));
     observer.observe(scroll.current);
     return () => observer.disconnect();
-  }, []);
+  }, [onWidth]);
+
+  useLayoutEffect(() => {
+    const left = viewStart * px;
+    if (Math.abs(scroll.current.scrollLeft - left) >= 1) scroll.current.scrollLeft = left;
+  }, [viewStart, px]);
 
   function seekAt(event) {
     onSeek(snap((event.clientX - ruler.current.getBoundingClientRect().left) / px));
@@ -162,8 +175,10 @@ function LayerTimeline({ layout, layers, time, duration, zoom, selected, onSelec
     };
   }
 
-  return <div ref={scroll} className="video-tracks-scroll layer-tracks-scroll">
-    <div className="layer-tracks-inner" style={{ width: labelWidth + length * px, '--label-width': `${labelWidth}px` }}>
+  return <div className="layer-timeline-viewport">
+    <div ref={scroll} id={scrollId} className="video-tracks-scroll layer-tracks-scroll"
+      onScroll={(event) => onViewStart(event.currentTarget.scrollLeft / px)}>
+    <div className="layer-tracks-inner" style={{ width: labelWidth + extent * px, '--label-width': `${labelWidth}px` }}>
       <div className="video-ruler layer-ruler-row">
         <div className="layer-track-label video-ruler-label">{t('Időkód')}</div>
         <div ref={ruler} className="video-ruler-scale" role="slider" tabIndex={0} aria-label={t('Lejátszófej')}
@@ -188,21 +203,34 @@ function LayerTimeline({ layout, layers, time, duration, zoom, selected, onSelec
         {[...tracks].map(([id, track], index) => {
           const first = track[0];
           const Icon = first.mask ? ScanLine : icons[first.kind];
-          return <div className="layer-track" key={id} data-kind={first.kind} data-masked={Boolean(first.mask)} data-destination={index === destinationRow}>
+          const disabled = track.every(clip => clip.disabled);
+          const embeddedSound = track.some(hasVideoSound);
+          const muted = track.every(clip => !hasVideoSound(clip) || videoSoundMuted(clip));
+          return <div className="layer-track" key={id} data-kind={first.kind} data-masked={Boolean(first.mask)} data-destination={index === destinationRow}
+            data-disabled={disabled}>
             <div className="layer-track-label" title={clipName(first)}>
+              <IconButton icon={disabled ? EyeOff : Eye} className="icon-button layer-track-toggle" aria-pressed={!disabled}
+                label={t(disabled ? '{0} sáv bekapcsolása' : '{0} sáv kikapcsolása', clipName(first))}
+                onClick={() => onToggleTrack(id, !disabled)} />
+              {embeddedSound && <IconButton icon={muted ? VolumeX : Volume2} className="icon-button layer-track-toggle" aria-pressed={!muted}
+                label={t(muted ? '{0} videóhang bekapcsolása' : '{0} videóhang némítása', clipName(first))}
+                onClick={() => onToggleSound(id, !muted)} />}
               <span className="layer-track-number">{String(index + 1).padStart(2, '0')}</span><Icon size={15} />
-              <span>{clipKind(first)}</span>
+              <span className="layer-track-name">{clipName(first)}</span>
             </div>
             <div className="layer-track-lane" style={{ '--tick-spacing': `${tickStep * px}px` }}
               onPointerDown={(event) => { if (event.target === event.currentTarget && event.button === 0) seekAt(event); }}>
               {track.map((clip) => <div key={clip.id} className="layer-clip" data-selected={selected === clip.id}
-                data-moving={moving === clip.id} style={{ left: clip.start * px, width: clip.duration * px }}>
+                data-moving={moving === clip.id} data-disabled={Boolean(clip.disabled)}
+                data-audio-muted={hasVideoSound(clip) && videoSoundMuted(clip)} style={{ left: clip.start * px, width: clip.duration * px }}>
                 <button type="button" className="layer-clip-body" aria-pressed={selected === clip.id}
                   aria-label={t('{0} klip kiválasztása', clipName(clip))}
                   title={`${clipName(clip)} · ${seconds(clip.duration)}`} {...drag(clip)}
                   onClick={(event) => { if (event.detail === 0) onFocusClip(clip); }}>
                   <Icon size={14} /><span><strong>{clipName(clip)}</strong><small>{seconds(clip.duration)}</small></span>
                 </button>
+                {clipPhases.map((phase) => <ClipEffectMarker key={phase} clip={clip} phase={phase}
+                  selected={selected === clip.id && activeTool === phase} onSelect={() => onEffect(clip, phase)} />)}
                 {!canSplitLayer(clip.kind) && <button type="button" className="layer-clip-end" {...drag(clip, true)}
                   aria-label={t('{0} végének húzása', clipName(clip))} title={t('Hossz módosítása')} />}
               </div>)}
@@ -213,10 +241,12 @@ function LayerTimeline({ layout, layers, time, duration, zoom, selected, onSelec
       {!ids.length && <div className="video-timeline-empty">{t('A klipek a bekötés vagy a fájlok hozzáadása után jelennek meg.')}</div>}
       <div className="video-playhead layer-playhead-line" aria-hidden="true" style={{ left: labelWidth + time * px }} />
     </div>
+    </div>
+    <TimelineViewRange controls={scrollId} extent={extent} start={viewStart} visible={visible} minimum={minimum} onView={onView} />
   </div>;
 }
 
-export default function LayerEditor({ id, composition, sources, edges, capabilities, reportSignals, onChange, onDisconnect, onEditSource, onClose }) {
+export default function LayerEditor({ id, composition, sources, edges, capabilities, reportSignals, onChange, onDisconnect, onReconnect, onEditSource, onClose }) {
   const dialog = useRef(null);
   const editorSize = useEditorSize();
   const fileInput = useRef(null);
@@ -226,12 +256,15 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
   const [draft, setDraft] = useState(null);
   const [layerEdit, setLayerEdit] = useState(null);
   const [loop, setLoop] = useState(false);
-  const [zoom, setZoom] = useState(2);
+  const [zoom, setZoom] = useState(initialScale);
+  const [timelineWidth, setTimelineWidth] = useState(0);
+  const [viewStart, setViewStart] = useState(0);
   const [loading, setLoading] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [errors, setErrors] = useState([]);
   const [interacted, setInteracted] = useState(false);
-  const [toolId, setToolId] = useState(null);
+  const [tool, setTool] = useState(null);
+  const [history, setHistory] = useState({ past: [], future: [] });
   const [maskStage, setMaskStage] = useState(null);
   const importQueue = useRef(null);
   const dragDepth = useRef(0);
@@ -250,14 +283,24 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
   });
   const playback = usePlayback(duration, loop, false);
   const { time, playing } = playback;
-  const audio = useTimelineAudio(timeline.audio, time, playing);
+  const hasAudio = layers.some(clip => clip.kind === 'audio' || hasVideoSound(clip)) || timeline.audio.length > 0;
+  const viewportPixels = Math.max(1, timelineWidth - labelWidth);
+  const extent = Math.max(10, duration, viewportPixels / initialScale);
+  const fitScale = viewportPixels / extent;
+  const maximumScale = Math.max(initialScale, Math.min(360, 12_000_000 / extent));
+  const px = clamp(zoom ?? fitScale, fitScale, maximumScale);
+  const visible = Math.min(extent, viewportPixels / px);
+  const start = clamp(viewStart, 0, extent - visible);
+  const canDisconnect = active?.port && !layout.some(clip => clip.port === active.port && clip.id !== active.id);
+  const audio = useTimelineAudio(timeline.audio, time, playing, hasAudio);
   const claimPlayback = usePlaybackFocus(() => { audio.pause(); playback.setPlaying(false); });
-  const ambient = !interacted && layers.some((clip) => clip.start === 0 && (clip.kind === 'text' || clip.kind === 'text3d' || movingBackground(clip.background)));
+  const ambient = !interacted && layers.some((clip) => !clip.disabled && clip.start === 0 && (clip.kind === 'text' || clip.kind === 'text3d' || movingBackground(clip.background)));
   const canSplit = Boolean(active && splitLayer(active, snap(time), ''));
-  const toolOpen = Boolean(active && toolId === active.id);
-  const masking = toolOpen && active.kind === 'video' && !active.mask && maskCanStart(capabilities);
-  const activeVisual = active && isVisualLayer(active) ? active : null;
-  const missingTransitionPair = active?.kind === 'transition' && !plan.transitions.has(active.id);
+  const activeTool = active && tool?.id === active.id ? tool.kind : null;
+  const toolOpen = activeTool === 'mask';
+  const masking = toolOpen && !active.mask && maskCanStart(capabilities);
+  const activeVisual = active && !active.disabled && isVisualLayer(active) ? active : null;
+  const missingTransitionPair = active?.kind === 'transition' && !active.disabled && !plan.transitions.has(active.id);
   const frameTime = time >= duration ? Math.max(0, duration - clipFrame) : time;
   const showTransform = activeVisual && !masking && !playing && !draft && frameTime >= active.start && frameTime < active.end;
 
@@ -308,11 +351,35 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
     }
   }
 
-  function commit(clips, before) {
+  function commit(clips, before, disconnected) {
+    const previous = latest.current.layout;
     const previousIds = before && new Set(before.map(({ id }) => id));
-    const added = previousIds ? latest.current.layout.filter(({ id }) => !previousIds.has(id)) : [];
-    onChange([...added, ...clips]);
+    const added = previousIds ? previous.filter(({ id }) => !previousIds.has(id)) : [];
+    const next = added.length ? [...added, ...clips] : clips;
     setDraft(null);
+    if (!disconnected && previous.length === next.length && previous.every((clip, index) => clip === next[index])) return;
+    setHistory(({ past }) => ({ past: [...past.slice(1 - historyLimit), { before: previous, after: next, disconnected, selected }], future: [] }));
+    if (disconnected) onDisconnect(disconnected.id);
+    onChange(next);
+  }
+
+  function stepHistory(redo = false) {
+    if (draft || layerEdit) return;
+    const { past, future } = history;
+    const step = (redo ? future : past).at(-1);
+    if (!step) return;
+    if (!redo && step.disconnected && !onReconnect(step.disconnected)) {
+      setErrors(['A törölt kapcsolat visszaállítása sikertelen.']);
+      return;
+    }
+    if (redo && step.disconnected) onDisconnect(step.disconnected.id);
+    pause();
+    setInteracted(true);
+    onChange(redo ? step.after : step.before);
+    setSelected(step.selected);
+    setTool(null);
+    setHistory(redo ? { past: [...past, step], future: future.slice(0, -1) }
+      : { past: past.slice(0, -1), future: [...future, step] });
   }
 
   function commitTransform(id, transform) {
@@ -329,19 +396,18 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
     pause();
     commit(layout.flatMap((clip) => clip.id === active.id ? pieces : clip));
     setSelected(pieces[1].id);
+    dialog.current.querySelector('.video-ruler-scale')?.focus({ preventScroll: true });
   }
 
   function remove() {
     if (!active) return;
     pause();
     setInteracted(true);
-    if (active.port) {
-      const edge = edges.find(({ target, targetHandle, source }) => target === id && targetHandle === active.port && source === active.sourceId);
-      if (edge) onDisconnect(edge.id);
-    }
-    commit(latest.current.layout.filter((clip) => active.port ? clip.port !== active.port : clip.id !== active.id));
+    const edge = canDisconnect && edges.find(({ target, targetHandle, source }) =>
+      target === id && targetHandle === active.port && source === active.sourceId);
+    commit(latest.current.layout.filter((clip) => clip.id !== active.id), null, edge);
     setSelected(null);
-    setToolId(null);
+    setTool(null);
     setLayerEdit(null);
   }
 
@@ -349,7 +415,60 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
     pause();
     setInteracted(true);
     if (!toolOpen && !active.mask && (time < active.start || time >= active.end)) playback.seek(active.start);
-    setToolId(toolOpen ? null : active.id);
+    setTool(toolOpen ? null : { id: active.id, kind: 'mask' });
+  }
+
+  function toggleTrack(track, disabled) {
+    pause();
+    setInteracted(true);
+    commit(layout.map((clip) => trackId(clip) === track ? { ...clip, disabled: disabled || undefined } : clip));
+  }
+
+  function toggleSound(track, audioMuted) {
+    setInteracted(true);
+    const ids = new Set(tracks.get(track).filter(hasVideoSound).map(clip => clip.id));
+    commit(layout.map(clip => ids.has(clip.id) ? { ...clip, audioMuted } : clip));
+  }
+
+  function changeViewRange(from, to) {
+    const width = clamp(to - from, viewportPixels / maximumScale, extent);
+    setZoom(width >= extent - 1e-7 ? null : viewportPixels / width);
+    setViewStart(clamp(from, 0, extent - width));
+  }
+
+  function changeScale(value) {
+    const next = clamp(value, fitScale, maximumScale);
+    const anchor = time >= start && time <= start + visible ? time : start + visible / 2;
+    const width = viewportPixels / next;
+    const from = clamp(anchor - (anchor - start) / visible * width, 0, Math.max(0, extent - width));
+    changeViewRange(from, from + width);
+  }
+
+  function changeEffect(clip, phase, settings) {
+    const effects = { ...clip.effects };
+    const opposite = phase === 'entrance' ? 'exit' : 'entrance';
+    const other = clipPhase(clip, opposite);
+    if (other) effects[opposite] = other;
+    if (settings) effects[phase] = settings;
+    else {
+      delete effects[phase];
+      setTool(null);
+    }
+    pause();
+    commit(editClip(layout, clip, { effects }));
+  }
+
+  function openEffect(clip, phase, toggle = false) {
+    if (toggle && tool?.id === clip.id && tool.kind === phase) {
+      setTool(null);
+      return;
+    }
+    const effect = clipPhase(clip, phase) ?? { effect: clip.kind === 'audio' ? 'smooth' : 'dissolve', seconds: Math.min(1, clip.duration / 3) };
+    if (!clipPhase(clip, phase)) changeEffect(clip, phase, effect);
+    setSelected(clip.id);
+    setTool({ id: clip.id, kind: phase });
+    const midpoint = effect.seconds / 2;
+    seek(phase === 'entrance' ? clip.start + midpoint : clip.end - midpoint);
   }
 
   function addMaskedLayer(original, settings) {
@@ -358,7 +477,7 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
     const inserted = makeMaskedLayer(current, { ...settings, id: crypto.randomUUID() });
     commit([inserted, ...latest.current.layout]);
     setSelected(inserted.id);
-    setToolId(null);
+    setTool(null);
     playback.seek(inserted.start);
     return true;
   }
@@ -401,12 +520,18 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
       if (target?.hasPointerCapture?.(layerEdit.pointerId)) target.releasePointerCapture(layerEdit.pointerId);
       setLayerEdit(null);
     }}
-    onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => {
+    onClose={onClose} onClick={(event) => event.stopPropagation()} onKeyDownCapture={(event) => {
+      if (!['Delete', 'Backspace'].includes(event.key) || event.target.closest('input, textarea, select, [contenteditable]')) return;
+      event.stopPropagation();
+      event.preventDefault();
+      if (event.key === 'Delete' && active && !event.repeat && !draft && !layerEdit) remove();
+    }} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.target.closest('input, textarea, select, [contenteditable]')) return;
-      if (event.key === 'Delete' && active && !event.repeat && !draft && !layerEdit) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && ['z', 'y'].includes(event.key.toLowerCase())) {
         event.preventDefault();
-        remove();
+        if (!event.repeat) stepHistory(event.shiftKey || event.key.toLowerCase() === 'y');
+        return;
       }
       if (event.code === 'Space' && !event.target.closest('button, [role="slider"]')) { event.preventDefault(); toggle(); }
     }}>
@@ -480,32 +605,59 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
         </section>
         <VideoToolbox clip={active} open={toolOpen} onToggle={toggleTool} stage={masking ? maskStage : null} time={time}
           capabilities={capabilities} onAdd={addMaskedLayer}
-          onFeather={(clip, feather) => commit(editClip(layout, clip, { mask: { ...clip.mask, feather } }))} />
+          onFeather={(clip, feather) => commit(editClip(layout, clip, { mask: { ...clip.mask, feather } }))}>
+          <ClipEffectTools key={active?.id} clip={active} activePhase={activeTool}
+            onOpen={(phase) => openEffect(active, phase, true)} onChange={(phase, settings) => changeEffect(active, phase, settings)} />
+        </VideoToolbox>
       </div>
       <section className="video-editor-timeline" aria-label={t('Idővonal')}>
         <div className="video-editor-panel-bar video-timeline-bar layer-timeline-bar">
           <h3>{t('Idővonal')}</h3>
+          <div className="layer-history" role="group" aria-label={t('Szerkesztési előzmények')}>
+            <IconButton icon={Undo2} label={t('Visszavonás')} aria-keyshortcuts="Control+Z Meta+Z"
+              disabled={!history.past.length || Boolean(draft || layerEdit)} onClick={() => stepHistory()} />
+            <IconButton icon={Redo2} label={t('Újra végrehajtás')} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+              disabled={!history.future.length || Boolean(draft || layerEdit)} onClick={() => stepHistory(true)} />
+          </div>
           {active && <div className="layer-tools">
             {canSplitLayer(active.kind) && <IconButton icon={Scissors} label={t('Vágás a lejátszófejnél')} disabled={!canSplit} onClick={cut} />}
             <IconButton icon={ArrowUp} label={t('Réteg feljebb')} disabled={activeRow < 1} onClick={() => commit(moveTrack(layout, trackIds, activeRow, activeRow - 1))} />
             <IconButton icon={ArrowDown} label={t('Réteg lejjebb')} disabled={activeRow === trackIds.length - 1} onClick={() => commit(moveTrack(layout, trackIds, activeRow, activeRow + 1))} />
-            <IconButton icon={Trash2} label={t(active.port ? 'Kapcsolat törlése' : 'Klip eltávolítása')} onClick={remove} />
+            <IconButton icon={Trash2} label={t(canDisconnect ? 'Kapcsolat törlése' : 'Klip eltávolítása')} onClick={remove} />
             <label>{t('Kezdet')}<Seconds label={t('Klip kezdete')} value={Number(active.start.toFixed(3))} min={0} max={86400}
               onChange={(start) => commit(editClip(layout, active, { start: moveStart(tracks.get(trackId(active)), active, start) }))} /></label>
             {!canSplitLayer(active.kind) && <label>{t('Hossz')}<Seconds label={t('Klip hossza')} value={Number(active.duration.toFixed(3))} min={clipFrame} max={86400}
               onChange={(value) => commit(editClip(layout, active, { duration: Math.max(clipFrame, snap(value)) }))} /></label>}
           </div>}
           <div className="video-zoom-controls">
-            <IconButton icon={Minus} label={t('Idővonal kicsinyítése')} disabled={zoom === 0} onClick={() => setZoom(zoom - 1)} />
-            <span className="video-zoom-value">{zooms[zoom]} px/{t('mp')}</span>
-            <IconButton icon={Plus} label={t('Idővonal nagyítása')} disabled={zoom === zooms.length - 1} onClick={() => setZoom(zoom + 1)} />
+            <IconButton icon={Minus} label={t('Idővonal kicsinyítése')} disabled={px <= fitScale + 1e-7} onClick={() => changeScale(px / 1.6)} />
+            <label className="video-zoom-value layer-zoom-field">
+              <input key={px} type="number" step="any" defaultValue={Number(px.toPrecision(4))} aria-label={t('Idővonal léptéke')}
+                onBlur={(event) => {
+                  const exact = Number(px.toPrecision(4));
+                  const requested = event.currentTarget.valueAsNumber;
+                  if (Number.isFinite(requested) && requested !== exact) {
+                    const value = clamp(requested, fitScale, maximumScale);
+                    event.currentTarget.value = Number(value.toPrecision(4));
+                    changeScale(value);
+                  } else event.currentTarget.value = exact;
+                }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+              <span>px/{t('mp')}</span>
+            </label>
+            <IconButton icon={Plus} label={t('Idővonal nagyítása')} disabled={px >= maximumScale - 1e-7} onClick={() => changeScale(px * 1.6)} />
+            <IconButton icon={Focus} label={t('Teljes idővonal a nézetbe')} onClick={() => changeViewRange(0, extent)} />
           </div>
         </div>
-        <LayerTimeline layout={layout} layers={layers} time={time} duration={duration} zoom={zoom} selected={selected}
+        <div className="video-timeline-with-meter layer-timeline-with-meter">
+          <LayerTimeline layout={layout} layers={layers} time={time} duration={duration} px={px} extent={extent} selected={selected} activeTool={activeTool}
+          viewStart={start} visible={visible} minimum={viewportPixels / maximumScale} onWidth={setTimelineWidth} onViewStart={setViewStart} onView={changeViewRange}
+          onEffect={openEffect} onToggleTrack={toggleTrack} onToggleSound={toggleSound}
           onSelect={setSelected} onFocusClip={focusClip} onSeek={seek} onDraft={(next) => {
             if (!draft) { setInteracted(true); pause(); }
             setDraft(next);
           }} onCommit={commit} onCancel={() => setDraft(null)} />
+          {hasAudio && <AudioMeters readLevels={audio.readLevels} playing={playing} />}
+        </div>
         {missingTransitionPair && <p className="layer-transition-note" role="status"><Shuffle size={14} />
           {t('Az átmenethez képi klip kell fölötte, és a kezdőpontján legyen látható képi klip valamelyik alsóbb sávon.')}</p>}
       </section>

@@ -27,6 +27,7 @@ export function MaskSourcePreview({ clip, time, outline, points, mode, operation
   const [error, setError] = useState(null);
   const [frameTime, setFrameTime] = useState(null);
   const ready = frameTime === time && !error;
+  const sourceLabel = t(clip.kind === 'image' ? 'Maszkolás · forráskép' : 'Maszkolás · forrásvideó');
 
   useEffect(() => {
     const reader = createLayerMedia();
@@ -123,7 +124,7 @@ export function MaskSourcePreview({ clip, time, outline, points, mode, operation
   }, [revision, outline, points, draft, feather]);
 
   return <div className="mask-source-preview">
-    <canvas ref={canvas} aria-label={t('Maszkolás · forrásvideó')} data-ready={ready}
+    <canvas ref={canvas} aria-label={sourceLabel} data-ready={ready}
       onPointerDown={(event) => {
         if (event.button !== 0 || busy || !ready) return;
         const point = sourcePoint(event.currentTarget, event);
@@ -146,7 +147,7 @@ export function MaskSourcePreview({ clip, time, outline, points, mode, operation
         setDraft(null);
         if (completed) onStroke(completed);
       }} onLostPointerCapture={() => { drawing.current = null; setDraft(null); }} />
-    <span className="mask-preview-tag">{t('Maszkolás · forrásvideó')}</span>
+    <span className="mask-preview-tag">{sourceLabel}</span>
     {error && <span className="preview-status" role="status">{t(error)}</span>}
   </div>;
 }

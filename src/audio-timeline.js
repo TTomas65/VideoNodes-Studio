@@ -2,6 +2,11 @@ const minClipLength = .01;
 const epsilon = 1e-7;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const byStart = (left, right) => left.start - right.start;
+export const audioFadeCurves = {
+  linear: { label: 'Egyenletes', filter: 'tri', gain: (value) => value },
+  smooth: { label: 'Simított', filter: 'hsin', gain: (value) => (1 - Math.cos(Math.PI * value)) / 2 },
+  equalPower: { label: 'Egyenlő teljesítményű', filter: 'qsin', gain: (value) => Math.sin(Math.PI * value / 2) },
+};
 
 function readFade(fade) {
   return Number.isFinite(fade?.start) && fade.start >= 0 && Number.isFinite(fade.length) && fade.length > 0 &&
@@ -91,7 +96,7 @@ export function setAudioFade(clip, key, value) {
 export function audioGain(clip, time) {
   const at = clip.offset + time - clip.start;
   const { fadeIn, fadeOut } = clip;
-  const enter = fadeIn ? clamp((at - fadeIn.start) / fadeIn.length, 0, 1) : 1;
-  const exit = fadeOut ? 1 - clamp((at - fadeOut.start) / fadeOut.length, 0, 1) : 1;
+  const enter = fadeIn ? audioFadeCurves[fadeIn.curve ?? 'linear'].gain(clamp((at - fadeIn.start) / fadeIn.length, 0, 1)) : 1;
+  const exit = fadeOut ? audioFadeCurves[fadeOut.curve ?? 'linear'].gain(clamp(1 - (at - fadeOut.start) / fadeOut.length, 0, 1)) : 1;
   return enter * exit;
 }

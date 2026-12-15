@@ -70,7 +70,8 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
       const lane = laneFor(clip.port);
       const { media } = lane;
       const fileChanged = lane.file !== clip.data.file;
-      const changed = fileChanged || lane.clip?.id !== clip.id || lane.clip?.start !== clip.start || lane.clip?.offset !== clip.offset;
+      const changed = fileChanged || !lane.clip || clip.start > lane.clip.end + 1e-6
+        || Math.abs((lane.clip.offset - lane.clip.start) - (clip.offset - clip.start)) > 1e-6;
       if (fileChanged) {
         media.pause();
         if (lane.url) {
@@ -78,6 +79,7 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
           lane.url = null;
         }
         lane.file = clip.data.file;
+        lane.clip = null;
         lane.pending = null;
         lane.failed = false;
         lane.loading = !lane.file.src;
@@ -103,7 +105,16 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
       const cycle = clip.loopDuration ? Math.floor(sourceTime / clip.loopDuration) : 0;
       const offset = clip.loopDuration ? sourceTime % clip.loopDuration : sourceTime;
       media.loop = Boolean(clip.loopDuration && Math.abs(media.duration - clip.loopDuration) < .02);
-      if (changed || seek || cycle !== (lane.cycle ?? 0) || (!media.seeking && Math.abs(media.currentTime - offset) > (running ? .12 : .02))) media.currentTime = offset;
+      const now = performance.now();
+      const discontinuity = changed || seek || at < (lane.time ?? at) - .03 || (cycle !== (lane.cycle ?? 0) && !media.loop);
+      const drift = Math.abs(media.currentTime - offset);
+      const correction = !media.seeking && (!running ? drift > .02
+        : media.readyState >= 2 && drift > .35 && now - (lane.lastSeek ?? -Infinity) > 1000);
+      if (discontinuity || correction) {
+        media.currentTime = offset;
+        lane.lastSeek = now;
+      }
+      lane.time = at;
       lane.cycle = cycle;
       lane.clip = clip;
       if (mixer && !lane.gain) {

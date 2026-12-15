@@ -304,7 +304,7 @@ function PortAdder({ label, onClick }) {
 }
 
 function LayerEditorNode({ id, type, data, selected }) {
-  const { nodes, edges, editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, updateNode, deleteEdge,
+  const { nodes, edges, editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, updateNode, deleteEdge, restoreEdge,
     reportPreviewSignals, activeSignals, capabilities } = useContext(GraphContext);
   const [previewOpen, setPreviewOpen] = useState(false);
   const updateInternals = useUpdateNodeInternals();
@@ -359,7 +359,7 @@ function LayerEditorNode({ id, type, data, selected }) {
       onChange={(key, value) => updateNode(id, key, value)} onPlayback={reportPlayback}
       onDisconnect={(clip) => { const edge = edges.find(({ target, targetHandle }) => target === id && targetHandle === clip.port); if (edge) deleteEdge(edge.id); }}
       onClose={() => closeNodeEditor(id)} /> : <LayerEditor id={id} composition={composition} sources={sources} edges={edges} capabilities={capabilities}
-      reportSignals={reportPreviewSignals} onChange={(clips) => updateNode(id, 'clips', clips)} onDisconnect={deleteEdge}
+      reportSignals={reportPreviewSignals} onChange={(clips) => updateNode(id, 'clips', clips)} onDisconnect={deleteEdge} onReconnect={restoreEdge}
       onEditSource={(source) => openSourceEditor(source, id)} onClose={() => closeNodeEditor(id)} />}</Suspense>}
   </Card>;
 }

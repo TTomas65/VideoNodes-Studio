@@ -12,6 +12,15 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ## Version history
 
+### 0.42 Beta — 2026-12-15
+
+- Added a pulsing **Download video** button to the main header in every workspace view. The latest export stays available there until you download it or another render finishes.
+- Added per-track visibility, a separate mute control for video audio, and a stereo level meter on the right of the Video Editor timeline. A video's picture effects no longer interrupt its embedded audio, and aligned cutout layers share the source audio without doubling it.
+- Added configurable entrance and exit effects for images and videos, and fade-in and fade-out curves for audio clips. Click an effect marker on the timeline to reopen its settings.
+- Extended object masking to still images as well as video. An image cutout can stay on its own layer for the full length of the clip.
+- Added a resizable timeline scrollbar, an editable pixels-per-second scale, and a **Fit entire timeline** control. Drag the middle of the scrollbar to pan and either end to zoom.
+- Added undo and redo to the Video Editor and the main canvas. Pressing `Delete` immediately after splitting a clip now removes only the selected clip.
+
 ### 0.41 Beta — 2026-12-15
 
 - Removed the 42 MB project save limit and the 100-card limit for creating and loading projects.
@@ -48,7 +57,7 @@ VideoNodes Studio opens in English on first launch. Choose **English** or **Magy
 2. Press play on the **Video player** card to watch the live sequence.
 3. Open **Edit 3D text** on a title card or **Edit background** to change the visuals.
 4. Open **Video Editor** to change the order, timing, layering, or positioning of the clips.
-5. Select **Start rendering** on the **FFmpeg Render** card. Play or download the finished video from the **Video player**.
+5. Select **Start rendering** on the **FFmpeg Render** card. Use **Download video** in the header or play the finished video in the **Video player**.
 
 Each connected scene gets its length from its source and timeline settings. For a smaller graph, connect a Text card to **Scene 01**, a Background card to the renderer, and a Video player to the renderer’s output.
 
@@ -56,7 +65,7 @@ Each connected scene gets its length from its source and timeline settings. For 
 
 Click or drag a card from the library to add it. Drag between compatible output and input ports to connect cards. Drag a card by its header to move it and use its bottom-right corner to resize it. Click the midpoint of a connection to reveal its delete command, or select a card or connection and press `Delete`.
 
-Use the minimap, canvas search, zoom, and fit controls to navigate a large graph. Auto-arrange aligns cards to the grid and lays out each group before positioning it on the canvas. You can group a marquee selection of cards and give the group a name and a translucent color. The connection control switches between curved cables and right-angle routing. Highlights travel along active connections during live preview and rendering.
+Use the minimap, canvas search, zoom, and fit controls to navigate a large graph. Auto-arrange aligns cards to the grid and lays out each group before positioning it on the canvas. You can group a marquee selection of cards and give the group a name and a translucent color. The connection control switches between curved cables and right-angle routing. Highlights travel along active connections during live preview and rendering. **Undo** and **Redo** in the canvas toolbar keep up to 40 edits for the open project.
 
 **Expanded panels** controls the sidebars and console together. **Full view** gives the canvas almost the entire screen and keeps essential controls in a compact top bar. The GitHub icon beside the search field opens the project repository in a new tab.
 
@@ -97,7 +106,12 @@ The spatial templates route cards around one another during overlaps. The spiral
 
 Combine connected cards and imported images, video, and audio on a layered timeline. Drag clips to place them in time, reorder layers to change what appears on top, trim or split video and audio, and select a visual layer to move, scale, or rotate it directly in the preview. Transition layers blend the visible layers on either side of the transition. Connect the finished composition to a player or to **FFmpeg Render**.
 
-For video clips, the masking toolbox can use SAM 2.1 to track an object and place the cutout on a new foreground layer. This lets you place an animated caption behind a person or object. Tracking requires a compatible WebGPU device and downloads model weights when first used.
+- Use the eye icon to toggle a visual track and the speaker icon to mute embedded video audio independently. The stereo meter at the right shows playback levels.
+- Select an image or video clip to add an entrance or exit effect. Select an audio clip to add a fade with adjustable duration and curve. The markers at the ends of clips reopen their effect settings.
+- Drag the middle of the timeline scrollbar to pan, or drag an end to change how much time is visible. The `px/s` field and zoom buttons use the same scale. **Fit entire timeline** shows the whole composition.
+- Use **Undo** and **Redo** in the timeline toolbar to revisit edits. `Delete` removes the selected clip.
+
+The masking toolbox uses SAM 2.1 to cut out an object from a still image or track it through a video. The cutout goes on a separate foreground layer, so you can place an animated caption behind a person or object. Masking requires a compatible WebGPU device and downloads model weights when first used.
 
 ## Backgrounds
 
@@ -144,7 +158,7 @@ The blue bars show progress for individual scenes and the full export. Media Mot
 
 ## Projects, presets, and storage
 
-**Save** creates a portable project file with a canvas thumbnail when available. Projects with embedded media use the `.videonodes` format, which stores the source media and masks alongside the graph and settings. Projects without embedded media can use JSON. **Import project** opens a visual gallery with the starter project and available saves. **Open project file** accepts both `.videonodes` and older JSON projects. Rendered video is downloaded separately from the Video player.
+**Save** creates a portable project file with a canvas thumbnail when available. Projects with embedded media use the `.videonodes` format, which stores the source media and masks alongside the graph and settings. Projects without embedded media can use JSON. **Import project** opens a visual gallery with the starter project and available saves. **Open project file** accepts both `.videonodes` and older JSON projects. Download the rendered video separately from the header or the Video player.
 
 Under **System settings → Save and restore**, use **Choose folder** to grant access to a local folder if your browser supports it. The browser remembers the selected folder and may ask you to renew access. With no folder selected, the app uses the browser’s download flow. Use **Import folder** or **Import files** in the appropriate gallery to load files manually when direct folder access is unavailable. Projects and presets are handled locally, including when you use the hosted editor.
 

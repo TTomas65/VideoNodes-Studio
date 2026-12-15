@@ -9,6 +9,7 @@ import { readLayerFile } from './layer-media';
 import { loadCaptionFonts } from './caption-fonts';
 import { localizedError, message } from './i18n.js';
 import { writeMuxedVideo } from './render-output';
+import { audioFadeCurves } from './audio-timeline';
 
 const ffmpeg = new FFmpeg();
 
@@ -103,7 +104,7 @@ async function encodeSoundtrack(clips, timeline, settings, report) {
   clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut, loopDuration }, index) => {
     const length = Math.max(1, samples(end) - samples(start));
     const fades = [[fadeIn, 'in'], [fadeOut, 'out']].flatMap(([fade, type]) => fade
-      ? [`afade=t=${type}:ss=${samples(fade.start)}:ns=${Math.max(1, samples(fade.length))},`] : []);
+      ? [`afade=t=${type}:ss=${samples(fade.start)}:ns=${Math.max(1, samples(fade.length))}:curve=${audioFadeCurves[fade.curve ?? 'linear'].filter},`] : []);
     const cycle = Math.max(1, samples(loopDuration ?? 0));
     const repeat = loopDuration && samples(offset + duration) > cycle
       ? `apad=whole_len=${cycle},atrim=end_sample=${cycle},aloop=loop=-1:size=${cycle},` : '';

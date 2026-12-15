@@ -36,7 +36,10 @@ fn samplePicture(uv: vec2f) -> vec4f {
   let edge = max(d.x, d.y);
   let aa = max(fwidth(edge), 0.01);
   let coverage = clamp(0.5 - edge / aa, 0.0, 1.0);
-  if (v.style.x < 0.0) { return samplePicture(uv) * coverage * v.style.w; }
+  if (v.style.x < 0.0) {
+    let ink = samplePicture(uv);
+    return vec4f(ink.rgb * v.focus.y, ink.a) * coverage * v.style.w;
+  }
   let base = vec4f(0.0902, 0.1137, 0.1569, 1);
   let inImage = all(abs(uv - 0.5) <= vec2f(0.5)) && edge <= -v.style.x;
   let opacity = v.style.w;
@@ -196,7 +199,7 @@ export function gpuSurface(engine, width, height, display) {
       -h * sin / width, -h * cos / height, w * Math.sin(yaw) / (2 * camera), pose?.opacity ?? 1,
       w / 2, h / 2, w / (slot.w * fit), h / (slot.h * fit),
       0, panel ? border : -1, shadowBlur, shadowOffset,
-      pose?.blurRadius || 0, pose?.mist || 0,
+      pose?.blurRadius || 0, panel ? (pose.mist ?? 0) : (pose?.brightness ?? 1),
     ], offset);
     calls.push(slot);
   }

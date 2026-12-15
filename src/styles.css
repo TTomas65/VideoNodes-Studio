@@ -1210,7 +1210,51 @@ dialog[data-editor-expanded][open] { width: calc(100vw - 20px); height: calc(100
   .compact-topbar .ai-workspace-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .compact-topbar .ai-workspace-short { display: block; }
 }
+.topbar:has(.header-render-download) {
+  grid-template-columns: minmax(190px, 1fr) minmax(110px, 355px) auto auto;
+}
+.topbar.compact-topbar:has(.header-render-download) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+}
+.header-render-download {
+  justify-self: end;
+  border-color: var(--render-blue);
+  background: linear-gradient(180deg, #224c63, #133244);
+  color: #e5f8ff;
+  font-weight: 680;
+  box-shadow: inset 0 1px #abeaff70, 0 0 10px var(--render-glow);
+  animation: header-download-pulse 2s ease-in-out infinite;
+}
+.header-render-download svg { color: #9ee6ff; }
+.header-render-download:hover, .header-render-download:focus-visible {
+  animation-play-state: paused;
+  background: linear-gradient(180deg, #285973, #16445d);
+}
+.compact-topbar .header-render-download { min-height: 27px; padding-inline: 9px; font-size: 11px; }
+@keyframes header-download-pulse {
+  0%, 100% { box-shadow: inset 0 1px #abeaff70, 0 0 7px #55cfff55; }
+  50% { box-shadow: inset 0 1px #d4f5ffb3, 0 0 14px var(--render-glow), 0 0 3px var(--render-blue); }
+}
+@media (max-width: 960px) {
+  .studio:has(.header-render-download) { grid-template-rows: auto minmax(0, 1fr) 32px; }
+  .studio.is-full-view:has(.header-render-download) { grid-template-rows: auto minmax(0, 1fr); }
+  .topbar:has(.header-render-download), .topbar.compact-topbar:has(.header-render-download) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    padding-block: 4px 6px;
+  }
+  .topbar:has(.header-render-download) .top-actions { grid-area: 1 / 2; }
+  .topbar:not(.compact-topbar):has(.header-render-download) .header-search-group { grid-area: 2 / 1; }
+  .topbar:not(.compact-topbar) .header-render-download { grid-area: 2 / 2; }
+  .compact-topbar .header-render-download { grid-area: 1 / 2; }
+  .compact-topbar:has(.header-render-download) .ai-workspace-status { grid-area: 2 / 1; justify-content: flex-start; }
+  .compact-topbar:has(.header-render-download) .compact-actions { grid-area: 2 / 2; }
+}
+@media (max-width: 760px) {
+  .studio:not(.is-full-view):has(.header-render-download) { grid-template-rows: auto minmax(0, 1fr) 30px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
+  .header-render-download { animation: none; }
 }
 canvas[data-preview-surface][hidden] { display: none !important; }

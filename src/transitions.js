@@ -49,6 +49,21 @@ const optionDefaults = Object.fromEntries(Object.entries(transitionFields).map((
   [effect, Object.fromEntries([curveField, ...fields].map(({ key, value }) => [key, value]))]));
 export const transitionOptions = (effect, options) => ({ ...optionDefaults[effect], ...options });
 
+function easeTransition(amount, curve) {
+  return curve === 'linear' ? amount : curve === 'ease-in' ? amount ** 2 : curve === 'ease-out' ? 1 - (1 - amount) ** 2
+    : amount * amount * (3 - 2 * amount);
+}
+
+function dissolveMix(eased, midpointPercent) {
+  const midpoint = midpointPercent / 100;
+  return eased < midpoint ? 0.5 * eased / midpoint : 0.5 + 0.5 * (eased - midpoint) / (1 - midpoint);
+}
+
+export function dissolveOpacity(progress, options) {
+  const settings = transitionOptions('dissolve', options);
+  return 1 - dissolveMix(easeTransition(progress, settings.curve), settings.midpoint);
+}
+
 export function readTransitionTuning(value) {
   const tuning = {};
   for (const [effect, fields] of Object.entries(transitionFields)) {
@@ -116,9 +131,7 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
     return;
   }
   const settings = transitionOptions(effect, options);
-  const eased = settings.curve === 'linear' ? amount
-    : settings.curve === 'ease-in' ? amount ** 2 : settings.curve === 'ease-out' ? 1 - (1 - amount) ** 2
-      : amount * amount * (3 - 2 * amount);
+  const eased = easeTransition(amount, settings.curve);
   ctx.save();
   switch (effect) {
     case 'tileFlip':
@@ -191,8 +204,7 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
       ctx.drawImage(eased < 0.5 ? outgoing : incoming, 0, 0);
       break;
     default: {
-      const midpoint = (settings.midpoint ?? 50) / 100;
-      const mix = eased < midpoint ? 0.5 * eased / midpoint : 0.5 + 0.5 * (eased - midpoint) / (1 - midpoint);
+      const mix = dissolveMix(eased, settings.midpoint ?? 50);
       if (transparent) ctx.globalAlpha = 1 - mix;
       ctx.drawImage(outgoing, 0, 0);
       if (transparent) ctx.globalCompositeOperation = 'lighter';

@@ -1,6 +1,7 @@
 import { captionSceneDuration, captionTiming, phaseFor } from './caption-motion.js';
 import { makeAudioTracks } from './audio-timeline.js';
-import { compositionLayers, layerSound } from './layer-composition.js';
+import { compositionLayers, layerSound, layerTrackId } from './layer-composition.js';
+import { clipPhase } from './layer-effects';
 export { defaultSceneSeconds } from './caption-motion.js';
 
 export const maxSceneSeconds = 540;
@@ -28,20 +29,43 @@ function layerAudioClips(composition, origin, from, to, parent) {
   return Array.from({ length: repeats }, (_, round) => {
     const shift = round ? round * composition.motion.step * composition.layers.length : 0;
     return composition.layers.flatMap((clip) => {
-      const port = round ? `${parent}:${clip.id}:${round}` : `${parent}:${clip.id}`;
+      const track = clip.composition ? clip.id : clip.audioTrackId ?? layerTrackId(clip);
+      const port = round ? `${parent}:${track}:${round}` : `${parent}:${track}`;
       const sourceStart = origin + clip.start + shift;
       const start = Math.max(from, sourceStart);
       const end = Math.min(to, origin + clip.end + shift);
       if (end <= start) return [];
-      if (clip.composition) return layerAudioClips(clip.composition, sourceStart - clip.offset, start, end, port);
+      if (clip.composition) return clip.disabled ? [] : layerAudioClips(clip.composition, sourceStart - clip.offset, start, end, port);
       const data = layerSound(clip);
       if (!data) return [];
       const loopDuration = clip.loopDuration;
       const offset = (clip.audioOffset ?? clip.offset) + start - sourceStart + (loopDuration ? shift : 0);
+      const enter = clip.kind === 'audio' && clipPhase(clip, 'entrance');
+      const exit = clip.kind === 'audio' && clipPhase(clip, 'exit');
       return [{ id: clip.id, port, data, offset: loopDuration ? offset % loopDuration : offset, duration: end - start,
-        start, end, ...(loopDuration && { loopDuration }) }];
+        start, end, ...(loopDuration && { loopDuration }),
+        ...(enter && { fadeIn: { start: clip.offset, length: enter.seconds, curve: enter.effect } }),
+        ...(exit && { fadeOut: { start: clip.offset + clip.duration - exit.seconds, length: exit.seconds, curve: exit.effect } }) }];
     });
   }).flat();
+}
+
+function continuousLayerAudio(clips) {
+  // Cuts and aligned mask copies share the original media clock. One uninterrupted
+  // audio region also keeps the export from decoding the same audio twice.
+  const groups = Map.groupBy(clips, ({ port, data, start, offset, loopDuration }) =>
+    JSON.stringify([port, data.file.id, Math.round((offset - start) * 1e6), loopDuration ?? 0]));
+  return [...groups].flatMap(([key, group]) => {
+    const merged = [];
+    for (const clip of group.sort((a, b) => a.start - b.start)) {
+      const previous = merged.at(-1);
+      if (previous && clip.start <= previous.end + 1e-6 && !previous.fadeIn && !previous.fadeOut && !clip.fadeIn && !clip.fadeOut) {
+        previous.end = Math.max(previous.end, clip.end);
+        previous.duration = previous.end - previous.start;
+      } else merged.push({ ...clip, port: key });
+    }
+    return merged;
+  });
 }
 
 export function makeTimeline(inputs, settings, background, audio = []) {
@@ -89,7 +113,7 @@ export function makeTimeline(inputs, settings, background, audio = []) {
   if (!scenes.length && background) addScene(0);
   const audioTracks = makeAudioTracks(audio, settings.audioEdits);
   const compositionAudio = scenes.flatMap(({ port, start, composition }) => layerAudioClips(composition, start / fps, start / fps, Infinity, `layer:${port}`));
-  const audioClips = [...audioTracks.flatMap(({ clips }) => clips), ...compositionAudio];
+  const audioClips = [...audioTracks.flatMap(({ clips }) => clips), ...continuousLayerAudio(compositionAudio)];
   const audioEnd = audioClips.reduce((end, clip) => Math.max(end, clip.end), 0);
   if (audioEnd) frameCount = Math.max(frameCount, framesFor(audioEnd, fps));
   return { scenes, audio: audioClips, audioTracks, fps, frameCount, duration: frameCount / fps };
