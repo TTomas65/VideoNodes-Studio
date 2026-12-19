@@ -1,6 +1,6 @@
 export const canvasGrid = 22;
 export const canvasDot = 1.6;
-export const cardHeights = { text: 600, text3d: 300, background: 350, aiImage: 265, layerEditor: 270, mediaMotion: 285, transition: 334, audio: 200, render: 760, video: 500 };
+export const cardHeights = { text: 600, text3d: 300, background: 350, aiImage: 265, layerEditor: 270, mediaMotion: 285, html: 444, transition: 334, audio: 200, render: 760, video: 500 };
 
 const snap = (value) => Math.round(value / canvasGrid) * canvasGrid;
 const roundUp = (value) => Math.ceil(value / canvasGrid) * canvasGrid;

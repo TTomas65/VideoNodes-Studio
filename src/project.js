@@ -13,6 +13,7 @@ import { defaultAiImage, readAiImageSettings, selectedAiImage } from './ai-image
 import { defaultLayerEditor, layerPort, makeLayerComposition, readLayerEditor } from './layer-composition';
 import { defaultMediaMotion, makeMediaMotionComposition, readMediaMotion } from './media-motion';
 import { defaultText3D, readText3D } from './text3d-settings';
+import { defaultHtml, htmlPorts, readHtml } from './html-settings';
 import starter from '../backups/starter.json';
 
 export const resolutions = {
@@ -31,12 +32,12 @@ export const qualities = [
   { crf: 20, label: 'Kiegyensúlyozott' },
   { crf: 15, label: 'Stúdió minőség' },
 ];
-export const cardWidths = { text: 296, text3d: 320, background: 294, aiImage: 294, layerEditor: 404, mediaMotion: 404, transition: 280, audio: 280, render: 404, video: 572 };
-export const minCardWidths = { text: 246, text3d: 246, background: 246, aiImage: 246, layerEditor: 280, mediaMotion: 300, transition: 246, audio: 246, render: 246, video: 264 };
+export const cardWidths = { text: 296, text3d: 320, background: 294, aiImage: 294, layerEditor: 404, mediaMotion: 404, html: 338, transition: 280, audio: 280, render: 404, video: 572 };
+export const minCardWidths = { text: 246, text3d: 246, background: 246, aiImage: 246, layerEditor: 280, mediaMotion: 300, html: 260, transition: 246, audio: 246, render: 246, video: 264 };
 export const maxCardWidth = 920;
 export const cardMaxWidth = (type) => type === 'video' ? Infinity : maxCardWidth;
 
-export const label = { text: 'Szöveg', text3d: '3D szövegek', background: 'Háttér', aiImage: 'AI-Képgenerálás', layerEditor: 'Videószerkesztő', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó' };
+export const label = { text: 'Szöveg', text3d: '3D szövegek', background: 'Háttér', aiImage: 'AI-Képgenerálás', layerEditor: 'Videószerkesztő', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó', html: 'HTML mentés' };
 export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion';
 export const edgeType = 'signal';
 export const storageKey = 'present-fflow-v1';
@@ -72,6 +73,7 @@ export const defaults = {
   aiImage: defaultAiImage,
   layerEditor: defaultLayerEditor,
   mediaMotion: defaultMediaMotion,
+  html: defaultHtml,
   audio: { file: null, duration: 0 },
   transition: { effect: 'dissolve', seconds: 0.8, tuning: {} },
 };
@@ -163,6 +165,7 @@ export function canConnect({ source, target, targetHandle = null }, nodes, edges
   const from = nodes.find((node) => node.id === source);
   const to = nodes.find((node) => node.id === target);
   if (!from || !to || edges.some((edge) => edge.target === target && (edge.targetHandle ?? null) === targetHandle)) return false;
+  if (to.type === 'html') return htmlPorts.some(port => port.id === targetHandle && port.types.includes(from.type));
   if (to.type === 'layerEditor') {
     return ['background', 'aiImage', 'text', 'text3d', 'audio', 'transition', 'mediaMotion'].includes(from.type) && includesPort(targetHandle, 'layer', to.data.ports);
   }
@@ -392,6 +395,7 @@ export function readProject(value) {
     }, item.id);
     node.width = range(item.width, minCardWidths[item.type], cardMaxWidth(item.type), cardWidths[item.type]);
     const data = item.data ?? {};
+    if (item.type === 'html') node.data = readHtml(data);
     if (item.type === 'text') node.data = readTextSettings(data);
     if (item.type === 'render') {
       const modern = Array.isArray(data.audioSlots);

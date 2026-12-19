@@ -242,15 +242,25 @@ export async function makeText3DView(data) {
 
   return {
     root, substituted: layout.substituted, missing: layout.missing, glyphCount: objects.length,
-    draw(width, height, time, settings = data) {
+    draw(width, height, time, settings = data, placement) {
       const stage = getStage();
       const { renderer, camera, scene } = stage;
       const aspect = width / height;
       const measure = settings.linePresentation?.mode === 'sequential' ? { ...layout, height: layout.singleHeight } : layout;
-      const availableH = Math.max(1.25, (measure.height + layout.depth) * 1.62, (measure.width + layout.depth) * 1.25 / aspect);
+      const fitWidth = placement?.width ?? 1;
+      const fitHeight = placement?.height ?? 1;
+      const availableH = Math.max(Math.max(1.25, (measure.height + layout.depth) * 1.62) / fitHeight,
+        (measure.width + layout.depth) * 1.25 / (aspect * fitWidth));
       const distance = availableH / 2 / Math.tan(THREE.MathUtils.degToRad(16));
       const frame = applyPose(time, availableH * aspect, availableH, settings);
-      setRig(stage, settings.shape.rig, settings.lighting, root.position, availableH);
+      // The page can place the resting text in a column while the camera
+      // and the animation still use the full hero area.
+      if (placement) {
+        root.position.x += placement.x * availableH * aspect;
+        root.position.y += placement.y * availableH;
+      }
+      const textAreaHeight = availableH * fitHeight;
+      setRig(stage, settings.shape.rig, settings.lighting, root.position, textAreaHeight);
       if (frame.scroll) placeScroll(root, frame.scroll, measure, layout.depth, availableH * aspect,
         availableH, distance, settings.motion.intensity);
       if (renderer.domElement.width !== width || renderer.domElement.height !== height) renderer.setSize(width, height, false);
@@ -281,7 +291,7 @@ export async function makeText3DView(data) {
           const { uniforms, points } = grains.get(frame.row);
           uniforms.force.value = Math.max(.15, settings.motion.intensity);
           uniforms.density.value = settings.motion.sand.density / 100;
-          uniforms.pointSize.value = Math.max(1.3, height * .004);
+          uniforms.pointSize.value = Math.max(1.3, height * fitHeight * .004);
           uniforms.cameraDistance.value = distance;
           uniforms.tint.value.copy(objects[particles[0].index].face.color);
           points.position.y = offset;
@@ -295,8 +305,8 @@ export async function makeText3DView(data) {
           stage.castShadow ??= makeText3DShadow();
           root.updateMatrix();
           const depth = halfExtent(root.matrix, 2, measure, layout.depth);
-          const plane = Math.max(availableH * .12, depth + availableH * .05);
-          stage.castShadow(renderer, scene, camera, width, height, availableH * shadow.distance / 100, plane, shadow, root.position.z);
+          const plane = Math.max(textAreaHeight * .12, depth + textAreaHeight * .05);
+          stage.castShadow(renderer, scene, camera, width, height, textAreaHeight * shadow.distance / 100, plane, shadow, root.position.z);
           renderer.autoClear = false;
         }
         if (dust) root.add(dust);

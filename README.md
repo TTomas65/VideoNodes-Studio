@@ -4,13 +4,21 @@
 
 **VideoNodes is an open-source project in active development!** Development is still in a very early beta stage, and several features can already be used to create engaging video animations.
 
-VideoNodes Studio is a node-based creative environment for building dynamic video presentations, motion graphics, animations, and interactive visual experiences through a flexible, modular visual workflow. Connect animated text, backgrounds, media, transitions, and audio on the canvas. Preview individual cards, build a layered composition, and export your video.
+VideoNodes Studio is a node-based creative environment for building dynamic video presentations, motion graphics, animations, and interactive visual experiences through a flexible, modular visual workflow. Connect animated text, backgrounds, media, transitions, and audio on the canvas. Preview individual cards, build a layered composition, and export a video or a standalone HTML page.
 
 [**Try VideoNodes Studio online**](https://present-fflow.spectacularnarwhal10.chatgpt.site/)
 
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.43 Beta — 2026-12-19
+
+- Added the [HTML export card](#html-export) with a live desktop and mobile preview, a separate browser preview, and standalone HTML downloads that embed the media and playback engine.
+- Added six page layouts, including **Cinema 2** for media behind the entire page and **Cinema 3** for media confined to the header with a black or white About section.
+- Added a linked brand name, PNG logo upload, and an editable logo link. The default GitHub icon opens the VideoNodes Studio repository in a new tab.
+- Added responsive 3D headlines and subtitles, and a full-width **Extra layer** for animated 2D or 3D text above the other header elements.
+- HTML pages now start playing when opened. The playback icon and built-in background are visible by default and can be turned off in the editor.
 
 ### 0.42 Beta — 2026-12-15
 
@@ -155,6 +163,25 @@ In **Edit videos**:
 | Quality | Quick preview, Balanced, or Studio quality. FFmpeg uses CRF 26, 20, or 15 respectively. The browser encoder uses a target bitrate scaled to resolution, frame rate, and quality. |
 
 The blue bars show progress for individual scenes and the full export. Media Motion, Video Editor, and FFmpeg Render use a shared WebGPU compositor when available, with Canvas 2D as a fallback. Automatic export tries the browser's hardware-preferred WebCodecs encoder for the selected format and falls back to FFmpeg when needed. **Browser capabilities → Last render** shows the compositor and encoder used. High resolutions, concurrent video streams, and complex effects still affect playback and export speed. The Video player shows the live timeline before export and the finished video after rendering. Use its controls to seek, loop, enter fullscreen, or download the file.
+
+## HTML export
+
+Add **HTML export** from the card library and connect the cards for your page. The inputs are listed in the same order as on the card.
+
+| Input | Compatible sources and placement |
+| --- | --- |
+| **Brand** | A Text card supplies the brand name beside the logo. Its text takes precedence over the name entered in the editor. |
+| **Headline** | A Text or 3D Texts card supplies the main animated heading. |
+| **Subtitle** | A Text or 3D Texts card supplies a separate animated subtitle. |
+| **Featured media** | Connect Background, AI Image Generation, Image and video animation, or Video Editor. The layout determines where the media appears. |
+| **Extra layer** | A Text or 3D Texts card animates over the entire width of the header, above the other content, using its own position and motion settings. |
+| **Background** | A Background or AI Image Generation card supplies the page background behind the featured media. |
+
+Open **Edit** and choose **Cinema**, **Cinema 2**, **Cinema 3**, **Split screen**, **Editorial**, or **Gallery**. Cinema 2 keeps the featured media behind the whole page as you scroll. Cinema 3 keeps it within the header and gives the About section a selectable black or white background. Directly connected 3D headings and subtitles adapt to the browser's aspect ratio.
+
+Use the desktop and mobile views to check the layout. You can upload a PNG logo, edit its link, set an accent color and background dimming, and add an optional call-to-action and About section. The built-in gradient serves as the background when no background card is connected. Turn it off with **Show built-in background**. Animation begins automatically, and the playback icon can pause, resume, or replay it. Use **Show playback icon** to control whether the icon appears.
+
+**Preview** opens the page in a separate browser window. **Save as HTML** downloads one self-contained file with the playback engine, styles, and embedded media. Open the file directly in a compatible browser, or upload it to a static web host. The exported media plays without audio. 3D text requires WebGL, and fonts installed locally may render differently on another device. Embedded video files include their original footage, including sections trimmed or masked in the project.
 
 ## Projects, presets, and storage
 

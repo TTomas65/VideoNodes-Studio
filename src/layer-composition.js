@@ -89,7 +89,7 @@ function addTransitionTracks(layout, transitions, byPort) {
 const epsilon = 1e-7;
 const layerAt = (clip, time) => clip.start <= time + epsilon && clip.end > time + epsilon;
 
-function transitionPairs(layers) {
+export function transitionPairs(layers) {
   const tracks = [...Map.groupBy(layers, layerTrackId).values()];
   const pairs = new Map();
   const byStart = (a, b) => a.start - b.start;

@@ -51,11 +51,11 @@ export function makeMaskReader({ first, rate, count, blocks, blockFrames = maskB
   };
 }
 
-export function createVideoMaskReaders() {
+export function createVideoMaskReaders(embedded) {
   const assets = new Map();
   return {
     async at(id, time) {
-      if (!assets.has(id)) assets.set(id, openVideoMask(id));
+      if (!assets.has(id)) assets.set(id, embedded ? makeMaskReader(embedded.get(id)) : openVideoMask(id));
       const read = await assets.get(id);
       return read(time);
     },

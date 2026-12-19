@@ -36,7 +36,7 @@ const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUU
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.42 Beta';
+const version = '0.43 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -106,7 +106,7 @@ function App({ project }) {
   const editorDestinations = editorNodeId ? [...new Set([editor.returnTo,
     ...edges.filter(({ source }) => source === editorNodeId).map(({ target }) => target)])].flatMap((id) => {
     const node = nodes.find((item) => item.id === id);
-    return node && (node.type === 'render' || isCompositionCard(node.type)) ? [{ id, name: t(label[node.type]) }] : [];
+    return node && (node.type === 'render' || node.type === 'html' || isCompositionCard(node.type)) ? [{ id, name: t(label[node.type]) }] : [];
   }) : [];
   const flow = useReactFlow();
   const nodesInitialized = useNodesInitialized();

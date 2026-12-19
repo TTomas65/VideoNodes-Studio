@@ -43,7 +43,11 @@ async function fetchStyles(font, variants) {
   return response.text();
 }
 
+let embeddedFonts;
+export function useEmbeddedFonts(faces) { embeddedFonts = faces; }
+
 export async function googleFontFaces(font, variants = catalog[font] ?? '') {
+  if (embeddedFonts) return embeddedFonts[font] ?? [];
   const css = await fetchStyles(font, variants);
   return [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].flatMap(([, rules]) => {
     const source = rules.match(/url\(['"]?(https:\/\/fonts\.gstatic\.com\/[\w./-]+)['"]?\)/)?.[1];

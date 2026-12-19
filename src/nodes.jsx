@@ -2,7 +2,7 @@ import { countLabel, formatNumber, locale, t } from './i18n';
 import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
-import { Box, Clapperboard, Cog, Download, Eye, FastForward, Image, Images, Layers3, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Type, X } from 'lucide-react';
+import { FileCode2, Box, Clapperboard, Cog, Download, Eye, FastForward, Image, Images, Layers3, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Type, X } from 'lucide-react';
 import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, label, layerConnections, linkedBackground, minCardWidths, outgoingRender, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
@@ -31,6 +31,9 @@ import { maxText3DLength, surfaces3D } from './text3d-settings';
 import { text3DDuration } from './text3d-motion.js';
 import { fontName } from './caption-fonts';
 
+import { HtmlActions } from './html-editor';
+import { htmlPorts } from './html-settings';
+
 const TransitionDialog = lazy(() => import('./transition-dialog'));
 const CaptionEditor = lazy(() => import('./caption-editor'));
 const Text3DEditor = lazy(() => import('./text3d-editor'));
@@ -45,8 +48,8 @@ const LayerEditor = lazy(() => import('./layer-editor'));
 const MediaMotionEditor = lazy(() => import('./media-motion-editor'));
 
 export const GraphContext = createContext(null);
-export const typeIcons = { text: Type, text3d: Box, background: Image, aiImage: Sparkles, layerEditor: Layers3, mediaMotion: Images, transition: Shuffle, audio: Music2, render: Cog, video: Clapperboard };
-export const descriptions = { text: 'Címek és animációk', text3d: 'Térbeli feliratok és animációk', background: 'Kép és színátmenet', aiImage: 'AI-képek és referenciaképek', layerEditor: 'Szerkeszthető média- és kártyarétegek', mediaMotion: 'Médiaanimációk sablonokból', transition: 'Jelenetváltási effektek', audio: 'Hangfájl feltöltése', render: 'MP4 és WebM videó', video: 'Előnézet és lejátszás' };
+export const typeIcons = { html: FileCode2, text: Type, text3d: Box, background: Image, aiImage: Sparkles, layerEditor: Layers3, mediaMotion: Images, transition: Shuffle, audio: Music2, render: Cog, video: Clapperboard };
+export const descriptions = { html: 'Önálló, animált weboldal', text: 'Címek és animációk', text3d: 'Térbeli feliratok és animációk', background: 'Kép és színátmenet', aiImage: 'AI-képek és referenciaképek', layerEditor: 'Szerkeszthető média- és kártyarétegek', mediaMotion: 'Médiaanimációk sablonokból', transition: 'Jelenetváltási effektek', audio: 'Hangfájl feltöltése', render: 'MP4 és WebM videó', video: 'Előnézet és lejátszás' };
 
 export function NodeIcon({ type }) {
   const Icon = typeIcons[type];
@@ -54,7 +57,7 @@ export function NodeIcon({ type }) {
 }
 
 function ChromeIcon({ type }) {
-  return <span className={`chrome-icon chrome-${isCompositionCard(type) ? 'video' : type === 'text3d' ? 'text' : type}`} aria-hidden="true"><span /><span /><span /></span>;
+  return <span className={`chrome-icon chrome-${isCompositionCard(type) || type === 'html' ? 'video' : type === 'text3d' ? 'text' : type}`} aria-hidden="true"><span /><span /><span /></span>;
 }
 
 function Card({ id, type, selected, children, input, output, ports, videoFormat, renderAudio, onOpenLibrary }) {
@@ -632,5 +635,19 @@ export function SignalEdge(props) {
   </div></EdgeLabelRenderer></>;
 }
 
-export const nodeTypes = { text: TextNode, text3d: Text3DNode, background: BackgroundNode, aiImage: AiImageNode, layerEditor: LayerEditorNode, mediaMotion: LayerEditorNode, transition: TransitionNode, audio: AudioNode, render: RenderNode, video: VideoNode };
+function HtmlNode({ id, data, selected }) {
+  const { nodes, edges, editorNodeId, setEditorNodeId, closeNodeEditor, updateNode } = useContext(GraphContext);
+  return <Card id={id} type="html" selected={selected} ports={input => htmlPorts.map(port => {
+    const source = upstream(id, nodes, edges, port.id);
+    return <div key={port.id} className="port-row secondary-port">
+      {input(port.id, t(port.label))}
+      <small className="layer-port-kind">{source ? t(label[source.type]) : t(port.hint)}</small>
+    </div>;
+  })}>
+    <HtmlActions id={id} data={data} nodes={nodes} edges={edges} open={editorNodeId === id}
+      onOpen={() => setEditorNodeId(id)} onClose={() => closeNodeEditor(id)} onChange={(key, value) => updateNode(id, key, value)} />
+  </Card>;
+}
+
+export const nodeTypes = { html: HtmlNode, text: TextNode, text3d: Text3DNode, background: BackgroundNode, aiImage: AiImageNode, layerEditor: LayerEditorNode, mediaMotion: LayerEditorNode, transition: TransitionNode, audio: AudioNode, render: RenderNode, video: VideoNode };
 export const edgeTypes = { signal: SignalEdge };

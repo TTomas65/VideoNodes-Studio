@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { htmlPlayer } from './scripts/html-player.mjs';
 import react from '@vitejs/plugin-react';
 import { projectBackups, textPresets } from './scripts/project-backups.mjs';
 import { localFontCatalog } from './scripts/local-fonts.mjs';
@@ -10,7 +11,7 @@ const mediaHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing()],
+  plugins: [react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing()],
   optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web'] },
   resolve: { dedupe: ['mediabunny'] },
   worker: { format: 'es' },

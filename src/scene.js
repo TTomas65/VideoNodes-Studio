@@ -784,7 +784,7 @@ function makeTimelinePainter(canvas, timeline, images, transparent, spiral) {
   };
 }
 
-export function makeTimelineScene(canvas, timeline, images, { transparent = false, engine, preview = false, display, motionProxies } = {}) {
+export function makeTimelineScene(canvas, timeline, images, { transparent = false, engine, preview = false, display, motionProxies, embeddedMasks } = {}) {
   const painters = [];
   const motions = timeline.scenes.flatMap(({ composition }) => [
     composition?.motion, ...(composition?.layers.flatMap(clip => clip.disabled ? [] : [clip.composition?.motion]) ?? []),
@@ -822,7 +822,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
   const clips = timeline.scenes.flatMap(({ composition }) => compositionLayers(composition));
   const media = clips.some(({ file, kind }) => file && kind !== 'audio') ? createLayerMedia(preview ? canvas : undefined, Boolean(engine?.videoPipeline)) : null;
   const motionVideo = preview && (engine?.videoPipeline || spiral) && motions.length && media ? createMotionVideoPreview(motionProxies) : null;
-  const masks = clips.some(({ mask }) => mask) ? createVideoMaskReaders() : null;
+  const masks = clips.some(({ mask }) => mask) ? createVideoMaskReaders(embeddedMasks) : null;
   const hasText3D = clips.some(({ kind }) => kind === 'text3d');
   const models = new Map();
   const videoPosters = new Map();
