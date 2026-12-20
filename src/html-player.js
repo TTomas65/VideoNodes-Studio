@@ -5,6 +5,7 @@ import { loadCaptionFonts, useEmbeddedFonts } from './caption-fonts';
 import { transitionPairs } from './layer-composition';
 import { makeTimeline, timelineBackgrounds, timelineCaptions } from './timeline';
 import { makeScene, makeTimelineScene } from './scene';
+import { isSpatialText, makeSpatialTextView } from './spatial-text';
 
 const get = id => document.getElementById(id);
 const page = JSON.parse(get('scene-data').textContent);
@@ -114,10 +115,9 @@ async function start() {
   const responsiveSurfaces = [];
   for (const { id, timeline, caption } of items) {
     const surface = get(id);
-    if (caption?.kind === 'text3d') {
-      const { makeText3DView } = await import('./text3d-render');
+    if (isSpatialText(caption?.kind)) {
       const anchor = document.querySelector('[data-text-anchor="' + id + '"]');
-      const paint = drawResponsiveTitle(surface, anchor, await makeText3DView(caption.data));
+      const paint = drawResponsiveTitle(surface, anchor, await makeSpatialTextView(caption.kind, caption.data));
       responsiveSurfaces.push(surface);
       if (anchor) responsiveSurfaces.push(anchor);
       painters.push({ paint, duration: timeline.duration });

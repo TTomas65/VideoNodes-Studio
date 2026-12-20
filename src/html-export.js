@@ -3,6 +3,7 @@ import css from './html-page.css?raw';
 import githubIcon from './html-github.svg?raw';
 import { t, locale } from './i18n';
 import { backgroundFromSource, editorComposition, isCompositionCard, linkedBackground, upstream } from './project';
+import { isSpatialText } from './spatial-text';
 import { usableBackground } from './background';
 import { makeLayerComposition } from './layer-composition';
 import { collectLayerAssets } from './project-layer-assets';
@@ -33,7 +34,7 @@ export function pageSources(id, nodes, edges) {
       if (clip.file) clips.push(clip);
       if (composition) clip.composition = pack(composition);
       if (background) clip.background = visibleBackground(background);
-      if (['text', 'text3d', 'transition'].includes(clip.kind)) clip.data = data;
+      if (['text', 'text3d', 'ribbonText', 'transition'].includes(clip.kind)) clip.data = data;
       if (['text', 'text3d'].includes(clip.kind)) captions.push(clip);
       return clip;
     }) };
@@ -129,8 +130,8 @@ export function htmlDocument(bundle, data) {
   const page = readHtml(data);
   const { scene, binary, player } = bundle;
   const { headline, subtitle, media, extra } = scene.tracks;
-  const headline3D = headline?.layers[0].kind === 'text3d';
-  const subtitle3D = subtitle?.layers[0].kind === 'text3d';
+  const headline3D = isSpatialText(headline?.layers[0].kind);
+  const subtitle3D = isSpatialText(subtitle?.layers[0].kind);
   const fixedMedia = page.template === 'cinema-full';
   const mediaBackdrop = fixedMedia || page.template === 'cinema-hero';
   const brand = escape(bundle.brand ?? page.brand);

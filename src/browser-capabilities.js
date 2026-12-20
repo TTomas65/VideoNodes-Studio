@@ -124,7 +124,7 @@ export function cardCapabilityIssue(type, data, caps, { videoFormat, renderAudio
       : null;
   }
   if (!caps.canvas2d) return canvasIssue();
-  if (type === 'text3d' && !supports(vantaWebGl(caps))) return unavailable('A valós idejű 3D szöveghez WebGL szükséges.');
+  if ((type === 'text3d' || type === 'ribbonText') && !supports(vantaWebGl(caps))) return unavailable('A valós idejű 3D szöveghez WebGL szükséges.');
   if (type === 'background') return backgroundCapabilityIssue(data, caps);
   if (type === 'video' && videoFormat && !caps[videoFormat]) {
     return { notice: message('A böngésző nem jelzi a(z) {0} kimenet lejátszásának támogatását.', videoFormat === 'mp4' ? 'MP4 / H.264' : 'WebM / VP9') };

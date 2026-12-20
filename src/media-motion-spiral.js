@@ -54,7 +54,7 @@ export function spiralFrames(layers, options, time, ratio, viewport) {
     const bend = options.bend * radians * direction * (1 - emphasis);
     const shade = .42 + .58 * ((cos + 1) / 2) ** 1.45;
     const magnification = spiralCamera.distance / (spiralCamera.distance - z);
-    const fit = options.fit === 'auto' ? (['text', 'text3d'].includes(clip.kind) ? 'contain' : 'cover') : options.fit;
+    const fit = options.fit === 'auto' ? (['text', 'text3d', 'ribbonText'].includes(clip.kind) ? 'contain' : 'cover') : options.fit;
     const surface = { x, y, z, width, yaw: yaw * (1 - emphasis), roll, bend, shade, emphasis };
     if (shadow) shadow.casters.push({ ratio, opacity, spiral: surface });
     const panel = {

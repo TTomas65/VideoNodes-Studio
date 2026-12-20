@@ -9,34 +9,10 @@ import { attachStudioLight, ENVIRONMENTS, setStudioLight } from './text3d-lighti
 import { defaultText3DLight, defaultText3DShadow } from './text3d-settings';
 import { makeText3DShadow } from './text3d-shadow';
 import { spatialScrollOrder, text3DPosterTime, text3DTravelVectors } from './text3d-motion.js';
+import { makeStudioEnvironment } from './studio-environment';
 
 let sharedStage;
 let areaLightsReady = false;
-
-function environment(definition, pmrem) {
-  const world = new THREE.Scene();
-  const globe = new THREE.SphereGeometry(60, 32, 16);
-  const vertices = globe.getAttribute('position');
-  const rgb = [];
-  for (let index = 0; index < vertices.count; index++) {
-    const y = vertices.getY(index) / 60;
-    const t = y < 0 ? Math.min(1, -y / .6) : Math.min(1, y / .65);
-    const outer = y < 0 ? definition.sky.bottom : definition.sky.top;
-    rgb.push(...definition.sky.horizon.map((channel, i) => THREE.MathUtils.lerp(channel, outer[i], t)));
-  }
-  globe.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
-  world.add(new THREE.Mesh(globe, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true, toneMapped: false })));
-  for (const { pos, size, color, intensity } of definition.lights) {
-    const light = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({
-      color: new THREE.Color(...color).multiplyScalar(intensity), toneMapped: false,
-    }));
-    light.position.set(...pos);
-    world.add(light);
-  }
-  const result = pmrem.fromScene(world, .025);
-  world.traverse(({ geometry, material }) => { geometry?.dispose(); material?.dispose(); });
-  return result;
-}
 
 function getStage() {
   if (sharedStage && !sharedStage.renderer.getContext().isContextLost()) return sharedStage;
@@ -70,7 +46,7 @@ function getStage() {
 function setRig(stage, id, lighting, center, visibleHeight) {
   const { scene, pmrem, environments, lightRotation, key, fill, softbox } = stage;
   const definition = ENVIRONMENTS[id];
-  if (!environments.has(id)) environments.set(id, environment(definition, pmrem));
+  if (!environments.has(id)) environments.set(id, makeStudioEnvironment(definition, pmrem));
   scene.environment = environments.get(id).texture;
   setStudioLight(fill, lighting?.studio ?? defaultText3DLight);
   for (const name of ['key', 'rim']) {

@@ -529,10 +529,10 @@ function GradientDialog({ value, settings, onApply, onClose }) {
   </BackgroundDialog>;
 }
 
-const templateTiles = Object.values(backgroundPatterns).map(({ id, label, styles, family }) => {
+const templateTiles = Object.values(backgroundPatterns).map(({ id, label, styles, family, originalLabel = 'Eredeti beállítás' }) => {
   const background = { mode: 'pattern', pattern: readBackgroundPattern({ id }) };
   return { id, label, background, family, styles: styles.length ? [
-    { id: 'original', label: t("Eredeti beállítás"), background },
+    { id: 'original', label: originalLabel, background },
     ...styles.map(({ id: style, label }) => ({
       id: style, label, background: { mode: 'pattern', pattern: readBackgroundPattern({ id, style }) },
     })),

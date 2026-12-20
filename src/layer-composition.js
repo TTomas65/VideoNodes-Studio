@@ -1,6 +1,6 @@
 import { captionDuration } from './caption-motion.js';
 import { isDefaultLayerTransform, readLayerTransform } from './layer-transform.js';
-import { text3DDuration } from './text3d-motion.js';
+import { isSpatialText, spatialTextDuration } from './spatial-text.js';
 import { readLayerEffects } from './layer-effects';
 
 export const compositionFps = 30;
@@ -9,7 +9,7 @@ export const defaultMaskFeather = 12;
 export const defaultLayerEditor = { ports: 3, clips: [] };
 export const layerPort = (index) => `layer-${String(index + 1).padStart(2, '0')}`;
 export const layerTrackId = (clip) => clip.trackId ?? clip.id;
-export const isVisualLayer = ({ kind }) => ['image', 'video', 'text', 'text3d', 'background', 'mediaMotion'].includes(kind);
+export const isVisualLayer = ({ kind }) => isSpatialText(kind) || ['image', 'video', 'text', 'background', 'mediaMotion'].includes(kind);
 export const compositionLayers = (composition) => (composition?.layers ?? []).flatMap((clip) =>
   clip.disabled ? [] : clip.composition ? compositionLayers(clip.composition) : [clip]);
 
@@ -175,14 +175,14 @@ export function makeLayerComposition(settings, sources) {
       const duration = edit.duration ?? composition.duration;
       return [{ ...edit, edit, kind, data, composition, duration, end: start + duration }];
     }
-    if ((kind === 'text' || kind === 'text3d') && !data.text.trim()) return [];
+    if ((kind === 'text' || isSpatialText(kind)) && !data.text.trim()) return [];
     const length = file?.duration ?? (kind === 'text' ? captionDuration(data)
-      : kind === 'text3d' ? text3DDuration(data) : kind === 'audio' ? data.duration : kind === 'transition' ? data.seconds : 0);
+      : isSpatialText(kind) ? spatialTextDuration(kind, data) : kind === 'audio' ? data.duration : kind === 'transition' ? data.seconds : 0);
     const timedMedia = canSplitLayer(kind);
     const available = length - offset;
     if (timedMedia && (available <= 0 || (kind === 'audio' && !file && !data.file))) return [];
     const duration = timedMedia ? Math.min(available, edit.duration ?? available)
-      : edit.duration ?? (kind === 'text' || kind === 'text3d' || kind === 'transition' ? Math.max(clipFrame, length) : kind === 'image' ? 4 : 0);
+      : edit.duration ?? (kind === 'text' || isSpatialText(kind) || kind === 'transition' ? Math.max(clipFrame, length) : kind === 'image' ? 4 : 0);
     return [{ ...edit, edit, kind, data, background: source?.background, backgroundId: source?.backgroundId, duration, end: start + duration }];
   });
   const foregroundEnd = clips.reduce((end, clip) => clip.duration && clip.kind !== 'transition' ? Math.max(end, clip.end) : end, 0);

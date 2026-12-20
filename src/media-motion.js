@@ -1,6 +1,6 @@
 import { captionPosterTime } from './caption-motion.js';
 import { clipFrame, makeLayerComposition, readLayerEditor } from './layer-composition.js';
-import { text3DPosterTime } from './text3d-motion.js';
+import { isSpatialText, spatialTextPosterTime } from './spatial-text.js';
 import { visibleMotionPanel } from './media-motion-projection.js';
 import { depthLead, passMotionPanels } from './media-motion-passing.js';
 import { spiralFrames, spiralStep } from './media-motion-spiral.js';
@@ -101,8 +101,8 @@ export function makeMediaMotionComposition(settings, sources) {
     const start = rounded(intro + index * step);
     const loopDuration = clip.kind === 'video' && options.loopVideos ? clip.file.duration : 0;
     const duration = clip.kind === 'video' && !loopDuration ? Math.min(step, clip.duration) : step;
-    const length = clip.kind === 'video' || clip.kind === 'text' || clip.kind === 'text3d' ? clip.duration : duration;
-    const poster = clip.kind === 'text' ? captionPosterTime(clip.data) : clip.kind === 'text3d' ? text3DPosterTime(clip.data) : 0;
+    const length = clip.kind === 'video' || clip.kind === 'text' || isSpatialText(clip.kind) ? clip.duration : duration;
+    const poster = clip.kind === 'text' ? captionPosterTime(clip.data) : isSpatialText(clip.kind) ? spatialTextPosterTime(clip.kind, clip.data) : 0;
     return { ...clip, start, end: start + duration, duration, offset: 0, length, poster,
       ...(loopDuration && { loopDuration, audioOffset: start % loopDuration }) };
   });
@@ -201,7 +201,7 @@ export function mediaMotionFrames(composition, time, viewport) {
     const endTime = Math.max(0, (isVideo ? clip.duration : clip.length) - clipFrame);
     const local = clip.loopDuration ? Math.max(0, time) % clip.loopDuration
       : still ? (isVideo && index < current ? endTime : clip.poster) : clamp(within, 0, endTime);
-    const fit = options.fit === 'auto' ? (['text', 'text3d'].includes(clip.kind) ? 'contain' : 'cover') : options.fit;
+    const fit = options.fit === 'auto' ? (clip.kind === 'text' || isSpatialText(clip.kind) ? 'contain' : 'cover') : options.fit;
     const pose = { ...panel, fit };
     if (viewport && !visibleMotionPanel(pose, viewport)) return [];
     const moving = isVideo && !still && (Boolean(clip.loopDuration) || within < endTime);

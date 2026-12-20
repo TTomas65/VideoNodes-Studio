@@ -162,7 +162,7 @@ export function galleryFrames(layers, effect, opt, time, ratio, viewport) {
   for (const { slot, surface, opacity } of cards) {
     const clip = layers[wrap(slot, layers.length)];
     const k = galleryFocal / (galleryFocal - surface.z);
-    const fit = opt.fit === 'auto' ? (['text', 'text3d'].includes(clip.kind) ? 'contain' : 'cover') : opt.fit;
+    const fit = opt.fit === 'auto' ? (['text', 'text3d', 'ribbonText'].includes(clip.kind) ? 'contain' : 'cover') : opt.fit;
     const panel = { x: .5 + surface.x * k / aspect, y: .5 - surface.y * k, scale: surface.h * k, ratio, fit,
       yaw: surface.yaw, angle: -surface.roll, border: 0, opacity, z: surface.z, gallery: surface };
     // Drop offscreen media before the timeline requests their video frames.

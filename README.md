@@ -12,6 +12,13 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ## Version history
 
+### 0.44 Beta — 2026-12-21
+
+- Added the [3D Ribbon Text card](#3d-ribbon-text) with four motion presets, beveled metallic surfaces, optional arrowheads, and adjustable camera motion.
+- Letter strokes now travel into place along long, rounded 3D paths. Supporting ribbons run behind the lettering, and the path planner routes ribbons around one another when their paths come too close.
+- Connect ribbon text to the Video Editor, Image and video animation, FFmpeg Render, or use it for responsive headings and overlays in standalone HTML exports.
+- Added **Fibril Motion** to [Generated patterns](#backgrounds) with 18 styles and editable colors, motion, filament geometry, lighting, and camera settings. The effect supports animated and static backgrounds and runs locally in previews, video renders, and offline HTML exports. [Fibril Motion project](https://github.com/pradeepxkapoor/fibril-motion)
+
 ### 0.43 Beta — 2026-12-19
 
 - Added the [HTML export card](#html-export) with a live desktop and mobile preview, a separate browser preview, and standalone HTML downloads that embed the media and playback engine.
@@ -100,6 +107,12 @@ Use the **3D Texts** card to create extruded titles with independent entrance, m
 - Apply materials to all surfaces or choose them separately for the front, edge, side, and back. Adjust color, roughness, texture scale, and surface relief, or use a configurable wireframe.
 - Position, rotate, and scale the title in the preview. Set the lighting and shadow, browse motion samples, or animate a title along a perspective scroll. Export a PNG or GLB from the editor, or connect the card to a video composition.
 
+## 3D Ribbon Text
+
+Use the **3D Ribbon Text** card to build titles from moving, beveled ribbons. Each stroke follows a longer approach before settling into the letter. Pick **Interwoven paths**, **Ribbon waves**, **Angular paths**, or **Light flow**, then adjust the supporting paths, bend radius, depth, twist, spacing, and timing. The live preview lets you tune the face and edge colors, metalness, camera, and optional arrowheads.
+
+Connect a Background card for a backdrop, or layer the title over other visuals in the Video Editor. It also works as a scene input for FFmpeg Render, a source for Image and video animation, and a headline, subtitle, or extra layer for HTML export. Ribbon text requires WebGL.
+
 ## Image and video animation
 
 ![The Image and video animation editor showing source media, a live motion preview, and template controls](docs/screenshots/image-video-animation.jpg)
@@ -131,7 +144,9 @@ Connect a Background card to the renderer for a shared background. Connect one d
 | --- | --- |
 | **Image upload** | Import a browser-readable image up to 25 MB. Adjust fit, position, zoom, opacity, and the color behind it. |
 | **Gradient and animation** | Build a linear or radial gradient with up to five stops, or choose a preset. Keep it still or animate it with rotation, drift, or pulse. |
-| **Generated patterns** | Explore procedural designs, Gradient Lab-inspired styles, and supported Vanta.js effects. Adjust the settings each pattern exposes, such as colors, speed, scale, distortion, lighting, and the starting phase. |
+| **Generated patterns** | Explore procedural designs, Gradient Lab-inspired styles, Vanta.js effects, and Fibril Motion. Adjust the settings each pattern exposes, such as colors, speed, scale, distortion, lighting, and the starting phase. |
+
+Choose **Fibril Motion** for animated filament waves, spirals, rings, and sculptural shapes. Browse the 18 style thumbnails, set the background and filament colors, and adjust motion, lighting, and framing. For a still background, choose **Static** and use **Start phase** to select a frame. The bundled engine uses WebGL 2 when available and falls back to a simplified Canvas 2D rendering mode. [Fibril Motion API](https://github.com/pradeepxkapoor/fibril-motion/blob/main/docs/api.md)
 
 Save settings within each mode and reload them from the background editor. The card-header library opens installable background extensions. See the [extension format and bundled examples](presets/extensions/background/README.md).
 
@@ -171,10 +186,10 @@ Add **HTML export** from the card library and connect the cards for your page. T
 | Input | Compatible sources and placement |
 | --- | --- |
 | **Brand** | A Text card supplies the brand name beside the logo. Its text takes precedence over the name entered in the editor. |
-| **Headline** | A Text or 3D Texts card supplies the main animated heading. |
-| **Subtitle** | A Text or 3D Texts card supplies a separate animated subtitle. |
+| **Headline** | A Text, 3D Texts, or 3D Ribbon Text card supplies the main animated heading. |
+| **Subtitle** | A Text, 3D Texts, or 3D Ribbon Text card supplies a separate animated subtitle. |
 | **Featured media** | Connect Background, AI Image Generation, Image and video animation, or Video Editor. The layout determines where the media appears. |
-| **Extra layer** | A Text or 3D Texts card animates over the entire width of the header, above the other content, using its own position and motion settings. |
+| **Extra layer** | A Text, 3D Texts, or 3D Ribbon Text card animates over the entire width of the header, above the other content, using its own position and motion settings. |
 | **Background** | A Background or AI Image Generation card supplies the page background behind the featured media. |
 
 Open **Edit** and choose **Cinema**, **Cinema 2**, **Cinema 3**, **Split screen**, **Editorial**, or **Gallery**. Cinema 2 keeps the featured media behind the whole page as you scroll. Cinema 3 keeps it within the header and gives the About section a selectable black or white background. Directly connected 3D headings and subtitles adapt to the browser's aspect ratio.
@@ -206,6 +221,8 @@ T3 Code generation needs an Editor or Full access pairing and a provider session
 ## Libraries and project status
 
 VideoNodes Studio uses [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
+
+Filament backgrounds use the bundled Fibril Motion 0.1.0 runtime. [Fibril Motion MIT license](vendor/fibril-motion/LICENSE)
 
 The application is evolving, and the hosted demo can lag behind development.
 

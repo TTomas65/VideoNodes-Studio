@@ -20,7 +20,7 @@ import { loadSpiralView, makeSpiralPainter } from './media-motion-spiral';
 import { paintMotionPanel } from './media-motion-paint';
 import { gpuSurface } from './gpu-compositor';
 import { isDefaultLayerTransform } from './layer-transform';
-import { text3DDuration } from './text3d-motion.js';
+import { isSpatialText, makeSpatialTextView, spatialTextDuration } from './spatial-text.js';
 import { createVideoMaskReaders, paintMaskedVideo } from './video-mask';
 
 const graphemes = (text) => Array.from(graphemeSegments(text), ({ segment }) => segment);
@@ -555,7 +555,7 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
       if (caption) caption(Math.min(idleTime === undefined ? local : idleTime % clip.duration, timing.duration));
       if (media?.model) {
         const time = idleTime === undefined ? local : idleTime % clip.duration;
-        const contentTime = Math.min(time, text3DDuration(clip.data));
+        const contentTime = Math.min(time, spatialTextDuration(clip.kind, clip.data));
         context.drawImage(media.model.draw(width, height, contentTime), 0, 0);
       }
       if (media?.frame) {
@@ -823,7 +823,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
   const media = clips.some(({ file, kind }) => file && kind !== 'audio') ? createLayerMedia(preview ? canvas : undefined, Boolean(engine?.videoPipeline)) : null;
   const motionVideo = preview && (engine?.videoPipeline || spiral) && motions.length && media ? createMotionVideoPreview(motionProxies) : null;
   const masks = clips.some(({ mask }) => mask) ? createVideoMaskReaders(embeddedMasks) : null;
-  const hasText3D = clips.some(({ kind }) => kind === 'text3d');
+  const hasSpatialText = clips.some(({ kind }) => isSpatialText(kind));
   const models = new Map();
   const videoPosters = new Map();
   let posterQueue = Promise.resolve();
@@ -877,7 +877,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
     drawTransition(context, transition.effect, outgoing.canvas, incoming.canvas,
       (time * timeline.fps - transition.start) / (transition.end - transition.start), transition.options, transparent);
   };
-  if (media || hasText3D || spiral) {
+  if (media || hasSpatialText || spiral) {
     paint.prepare = async (at, playing = false) => {
       if (spiralLoading) await spiralLoading;
       const { time, index, transition } = position(at);
@@ -914,14 +914,14 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
       media?.retain(groups.map(({ scope, frames }) => [scope, frames.filter(item => !canPlayLive(item))]));
       async function prepareGroup({ scope, frames }) {
         const decoded = new Map();
-        const requested = frames.filter(({ clip }) => clip.file || clip.kind === 'text3d');
+        const requested = frames.filter(({ clip }) => clip.file || isSpatialText(clip.kind));
         const mesh = requested[0]?.panel;
         const unique = mesh?.spiral || mesh?.gallery ? [...new Map(requested.map(item => [item.clip, item])).values()] : requested;
         const results = await Promise.all(unique.map(async (item) => {
           const { clip, time: at, still } = item;
           if (canPlayLive(item)) return [clip, { get frame() { return liveVideo.frame(scope, item); } }];
-          if (clip.kind === 'text3d') {
-            if (!models.has(clip.data)) models.set(clip.data, import('./text3d-render').then(({ makeText3DView }) => makeText3DView(clip.data)));
+          if (isSpatialText(clip.kind)) {
+            if (!models.has(clip.data)) models.set(clip.data, makeSpatialTextView(clip.kind, clip.data));
             return [clip, { model: await models.get(clip.data) }];
           }
           const time = Math.max(0, at - clip.start) + clip.offset;

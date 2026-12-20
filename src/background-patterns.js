@@ -1,11 +1,12 @@
 import { t } from './i18n.js';
 import { activeBackgroundExtension } from './background-extension.js';
+import { fibrilPattern } from './fibril-pattern';
 import { gradientLabPatterns } from './gradient-lab-presets';
 import { plasmaOrbPattern } from './plasma-orb';
 import { vantaPatterns } from './vanta-patterns';
 
 export const backgroundPatterns = Object.fromEntries(
-  [plasmaOrbPattern, ...gradientLabPatterns, ...vantaPatterns].map((pattern) => [pattern.id, pattern]),
+  [plasmaOrbPattern, fibrilPattern, ...gradientLabPatterns, ...vantaPatterns].map((pattern) => [pattern.id, pattern]),
 );
 export const backgroundPattern = (value) => Object.hasOwn(backgroundPatterns, value?.id)
   ? backgroundPatterns[value.id] : backgroundPatterns['amethyst-wave'];

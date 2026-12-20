@@ -23,13 +23,13 @@ import { defaults, editorSignalEdges, label } from './project';
 import { makeTimeline } from './timeline';
 import { useTimelineAudio } from './timeline-audio';
 import { transitionEffects } from './transitions';
-import { text3DPosterTime } from './text3d-motion.js';
+import { isSpatialText, spatialTextPosterTime } from './spatial-text.js';
 import { maskCanStart, VideoToolbox } from './video-mask-tool';
 import './video-editor.css';
 import './layer-editor.css';
 
-const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, transition: Shuffle, mediaMotion: Images };
-const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció' };
+const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images };
+const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció' };
 const labelWidth = 178;
 const initialScale = 100;
 const fps = compositionFps;
@@ -294,7 +294,7 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
   const canDisconnect = active?.port && !layout.some(clip => clip.port === active.port && clip.id !== active.id);
   const audio = useTimelineAudio(timeline.audio, time, playing, hasAudio);
   const claimPlayback = usePlaybackFocus(() => { audio.pause(); playback.setPlaying(false); });
-  const ambient = !interacted && layers.some((clip) => !clip.disabled && clip.start === 0 && (clip.kind === 'text' || clip.kind === 'text3d' || movingBackground(clip.background)));
+  const ambient = !interacted && layers.some((clip) => !clip.disabled && clip.start === 0 && (clip.kind === 'text' || isSpatialText(clip.kind) || movingBackground(clip.background)));
   const canSplit = Boolean(active && splitLayer(active, snap(time), ''));
   const activeTool = active && tool?.id === active.id ? tool.kind : null;
   const toolOpen = activeTool === 'mask';
@@ -329,10 +329,10 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
   function focusClip(clip) {
     setSelected(clip.id);
     if (clip.kind === 'audio') return;
-    const showPoster = time === clip.start && (clip.kind === 'text' || clip.kind === 'text3d' || clip.kind === 'transition');
+    const showPoster = time === clip.start && (clip.kind === 'text' || isSpatialText(clip.kind) || clip.kind === 'transition');
     if (time < clip.start || time >= clip.end || showPoster) {
       const local = clip.kind === 'text' ? captionPosterTime(clip.data, captionTiming(clip.data, clip.duration))
-        : clip.kind === 'text3d' ? text3DPosterTime(clip.data) : clip.kind === 'transition' ? clip.duration / 2 : 0;
+        : isSpatialText(clip.kind) ? spatialTextPosterTime(clip.kind, clip.data) : clip.kind === 'transition' ? clip.duration / 2 : 0;
       seek(clip.start + clamp(local, 0, Math.max(0, clip.duration - clipFrame)));
     } else {
       setInteracted(true);
