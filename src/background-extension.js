@@ -2,6 +2,8 @@ import { paintLightStreaks } from './light-streaks.js';
 import { lightStreaksControls, lightStreaksEngine } from './light-streaks-settings.js';
 import { halftoneControls, halftoneEngine } from './halftone-settings.js';
 import { paintHalftone } from './halftone.js';
+import { surgeControls, surgeEngine } from './surge-settings.js';
+import { loadSurge, paintSurge } from './surge.js';
 
 export const backgroundModes = { gradient: 'Színátmenet és animáció', pattern: 'Generált minták', image: 'Képfeltöltés' };
 
@@ -9,6 +11,8 @@ const engine = 'canvas-2d';
 const patternEngines = new Map([
   [lightStreaksEngine, { controls: lightStreaksControls, paint: paintLightStreaks, moving: ({ speed }) => speed !== 0 }],
   [halftoneEngine, { controls: halftoneControls, paint: paintHalftone, moving: ({ speed, autoRipples }) => speed !== 0 || autoRipples }],
+  [surgeEngine, { controls: surgeControls, paint: paintSurge, load: loadSurge,
+    moving: ({ speed, autoPointer, pointerStrength }) => speed !== 0 || autoPointer && pointerStrength > 0 }],
 ]);
 const hex = (value) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -139,6 +143,13 @@ export function readBackgroundExtensions(value) {
 }
 
 export const activeBackgroundExtension = (background) => background?.extensions?.[background.mode];
+export function backgroundExtensionLoads(backgrounds) {
+  const definitions = new Set(backgrounds.map(background => activeBackgroundExtension(background)?.definition.engine));
+  return [...definitions].flatMap(engine => {
+    const load = patternEngines.get(engine)?.load;
+    return load ? [load()] : [];
+  });
+}
 export const backgroundExtensionMoves = ({ definition, values }) =>
   definition.animated && (patternEngines.get(definition.engine)?.moving(values) ?? true);
 

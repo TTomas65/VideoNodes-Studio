@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { htmlPlayer } from './scripts/html-player.mjs';
 import react from '@vitejs/plugin-react';
 import { projectBackups, textPresets } from './scripts/project-backups.mjs';
@@ -10,10 +12,16 @@ const mediaHeaders = {
   'Cross-Origin-Embedder-Policy': 'credentialless',
 };
 
-export default defineConfig({
+const localSurge = new URL('./src/surge-original.local.js', import.meta.url);
+
+export default defineConfig(({ command, isPreview }) => ({
   plugins: [react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing()],
   optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web'] },
-  resolve: { dedupe: ['mediabunny'] },
+  resolve: {
+    dedupe: ['mediabunny'],
+    alias: command === 'serve' && !isPreview && existsSync(localSurge)
+      ? { '#surge-original': fileURLToPath(localSurge) } : {},
+  },
   worker: { format: 'es' },
   server: {
     headers: mediaHeaders,
@@ -21,4 +29,4 @@ export default defineConfig({
     watch: { ignored: ['**/backups/saves/**', '**/presets/text/**', '**/Atmeneti/**', '**/Atmeneti2/**'] },
   },
   preview: { headers: mediaHeaders },
-});
+}));

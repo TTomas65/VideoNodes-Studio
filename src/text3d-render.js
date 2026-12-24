@@ -10,6 +10,7 @@ import { defaultText3DLight, defaultText3DShadow } from './text3d-settings';
 import { makeText3DShadow } from './text3d-shadow';
 import { spatialScrollOrder, text3DPosterTime, text3DTravelVectors } from './text3d-motion.js';
 import { makeStudioEnvironment } from './studio-environment';
+import { prepareTextureMaterial } from './texture-materials';
 
 let sharedStage;
 let areaLightsReady = false;
@@ -126,7 +127,8 @@ function placeScroll(root, scroll, layout, depth, width, height, distance, inten
   root.position.y += dy * travel * (2 * scroll.progress - 1);
 }
 
-export async function makeText3DView(data) {
+export async function makeText3DView(data, linkedMaterial = data.linkedTexture) {
+  const texture = await prepareTextureMaterial(linkedMaterial);
   const layout = await makeText3DLayout(data);
   const root = new THREE.Group();
   root.name = 'VideoNodes Studio 3D text';
@@ -160,11 +162,11 @@ export async function makeText3DView(data) {
     if (!objects.length) return;
     const previous = materialSettings;
     materialSettings = settings;
-    if (previous && previous.runs === settings.runs) {
-      if (previous.shape === shape) return;
+    if (previous && previous.runs === settings.runs && previous.textureTarget === settings.textureTarget) {
+      if (previous.shape === shape && previous.textureDensity === settings.textureDensity) return;
       if (['face', 'edge', 'side', 'back', 'backEdgeLinked', 'colors', 'highlights', 'wireGrids',
         'roughness', 'bump', 'roughnessBySurface', 'bumpBySurface'].every((key) => previous.shape[key] === shape[key])) {
-        for (const materials of templates.values()) updateText3DTextureScales(materials, shape.textureScales);
+        for (const materials of templates.values()) updateText3DTextureScales(materials, shape.textureScales, settings.textureDensity);
         return;
       }
     }
@@ -176,7 +178,8 @@ export async function makeText3DView(data) {
       const run = runs[runIndex]?.start <= offset ? runs[runIndex] : undefined;
       const { material: id, color } = run ?? {};
       if (!templates.has(id)) templates.set(id, makeText3DMaterials(id
-        ? { ...shape, face: id, edge: id, side: id, back: id, colors: undefined, highlights: undefined } : shape));
+        ? { ...shape, face: id, edge: id, side: id, back: id, colors: undefined, highlights: undefined } : shape,
+      texture, settings.textureTarget, settings.textureDensity));
       const base = templates.get(id);
       const key = `${row}:${id ?? ''}`;
       if (!sidesByRowAndMaterial.has(key)) sidesByRowAndMaterial.set(key, base.slice(1).map((material) => {
@@ -186,7 +189,7 @@ export async function makeText3DView(data) {
       }));
       const [edge, side, back] = sidesByRowAndMaterial.get(key);
       object.face = base[0].clone();
-      if (color) object.face.color.set(color);
+      if (color && !object.face.userData.linkedTexture) object.face.color.set(color);
       attachStudioLight(object.face, row);
       mesh.material = [object.face, edge, side, back ?? object.face];
     }

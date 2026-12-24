@@ -27,8 +27,8 @@ export function EditorHeading({ id, children, beforeOpen }) {
   return <div className="editor-heading">
     <h2 id={id}>{children}</h2>
     {navigation?.destinations.length > 0 && <span className="editor-return-links">
-      {navigation.destinations.map(({ id, name }) => <EditorLink key={id} name={name} onClick={() => {
-        if (beforeOpen?.() !== false) navigation.open(id);
+      {navigation.destinations.map(({ id, name }) => <EditorLink key={id} name={name} onClick={async () => {
+        if (await beforeOpen?.() !== false) navigation.open(id);
       }} />)}
     </span>}
   </div>;

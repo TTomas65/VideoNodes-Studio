@@ -1,0 +1,105 @@
+.texture-dialog {
+  width: min(1320px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.texture-dialog[data-editor-expanded] { width: calc(100vw - 16px); }
+.texture-workspace {
+  display: grid;
+  grid-template-columns: minmax(210px, .86fr) minmax(300px, 1.45fr) minmax(232px, .85fr);
+  min-height: 0;
+  max-height: min(75vh, 810px);
+  overflow: hidden;
+}
+.texture-dialog[data-editor-expanded] .texture-workspace { max-height: calc(100dvh - 116px); }
+.texture-source-pane, .texture-result-pane {
+  min-width: 0;
+  padding: clamp(12px, 1.45vw, 22px);
+  overflow: auto;
+}
+.texture-source-pane { border-right: 1px solid #ffffff19; }
+.texture-source-pane h3 { margin: 0 0 12px; }
+.texture-result-heading, .texture-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.texture-result-heading { justify-content: space-between; margin-bottom: 12px; }
+.texture-result-heading strong { display: block; overflow-wrap: anywhere; }
+.texture-result-heading small { display: block; margin-top: 3px; color: #b0baca; }
+.texture-source-actions { margin-top: 12px; }
+.texture-source, .texture-crop-image {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  background: #131820;
+  border: 1px solid #ffffff28;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.texture-crop-image { position: relative; border: 0; border-radius: 0; width: fit-content; }
+.texture-crop-image img { display: block; max-width: 100%; max-height: 48vh; object-fit: contain; }
+.texture-crop-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #9de8ff;
+  box-shadow: 0 0 0 2000px #08121775, inset 0 0 10px #6ddaff55;
+  pointer-events: none;
+}
+.texture-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 166px;
+  padding: 18px;
+  color: #b9c9db;
+  text-align: center;
+}
+.texture-empty p { margin: 0; }
+.texture-result-pane > .texture-empty { height: 100%; border: 1px dashed #ffffff2b; border-radius: 6px; }
+.texture-result-map, .texture-sphere canvas, .texture-sphere > img {
+  display: block;
+  width: min(100%, 370px, 34vh);
+  aspect-ratio: 1;
+  object-fit: contain;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 42% 34%, #253344, #10151e 75%);
+}
+.texture-sphere canvas[hidden] { display: none; }
+.texture-sphere canvas { touch-action: none; cursor: grab; }
+.texture-sphere canvas:active { cursor: grabbing; }
+.texture-sphere .background-slider { margin: 8px 0; }
+.texture-map-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.texture-map-card { display: flex; align-items: center; min-width: 0; gap: 3px; }
+.texture-map-card .button { display: grid; min-width: 0; flex: 1; align-items: center; padding: 4px; white-space: normal; font-size: 11px; }
+.texture-map-card img { width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 3px; }
+.texture-map-card .button[aria-pressed="true"] { border-color: #9de8ff; }
+.texture-map-card .icon-button { flex: 0 0 22px; }
+.texture-controls { overflow: auto; }
+.texture-sliders { border: 0; margin: 0; min-width: 0; padding: 0; }
+.texture-footer { flex-wrap: wrap; }
+.texture-footer small { color: #d1dce9; margin-right: auto; }
+.texture-progress { display: grid; gap: 3px; flex: 1; }
+.texture-progress progress { width: 100%; accent-color: #69d7ff; }
+.node-texture .node-body > .button { width: 100%; }
+.library-material-sample .backup-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 138px), 1fr));
+}
+.library-material-sample .backup-card img { aspect-ratio: 1; }
+.library-material-sample .backup-card strong { white-space: normal; }
+.material-sample-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #16191f;
+  color: #b0baca;
+}
+
+@media (max-width: 880px) {
+  .texture-workspace { grid-template-columns: 1fr 1.2fr; overflow: auto; }
+  .texture-controls { grid-column: 1 / -1; overflow: visible; border-top: 1px solid #ffffff24; }
+  .texture-source-pane, .texture-result-pane { overflow: visible; }
+}
+@media (max-width: 580px) {
+  .texture-workspace { display: block; }
+  .texture-source-pane { border-right: none; border-bottom: 1px solid #ffffff19; }
+  .texture-map-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -10,7 +10,8 @@ import { readLayerFile } from './layer-media';
 
 const dateOptions = { dateStyle: 'short', timeStyle: 'short' };
 
-export default function CardTemplateDialog({ node, icon: Icon, kind = node.type, title = t(label[node.type]), readSettings, capturePreview, onApply, onClose }) {
+export default function CardTemplateDialog({ node, icon: Icon, kind = node.type, title = t(label[node.type]), readSettings,
+  capturePreview, prepareSave, catalog, previewStyle, renderPreview, canSave = true, onApply, onClose }) {
   const { type, data, width } = node;
   const dialog = useRef(null);
   const heading = useId();
@@ -22,7 +23,7 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
   const refresh = () => setRevision((value) => value + 1);
-  const bundled = entries.filter((entry) => entry.source === 'bundled');
+  const bundled = catalog?.entries ?? entries.filter((entry) => entry.source === 'bundled');
   const saved = entries.filter((entry) => entry.source !== 'bundled');
 
   useEffect(() => { dialog.current.showModal(); }, []);
@@ -40,14 +41,16 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
 
   async function save(event) {
     event.preventDefault();
-    if (busy || !name.trim()) return;
+    if (busy || !canSave || !name.trim()) return;
     setBusy(true);
     setStatus(null);
     try {
       const target = await requestSaveFolder();
-      const settings = kind === 'audio' && data.file && !data.file.src
+      const settings = prepareSave ? await prepareSave() : kind === 'audio' && data.file && !data.file.src
         ? { ...data, file: { ...data.file, src: await dataUrl(await readLayerFile(data.file)) } } : data;
-      const template = makeLibraryDocument(kind, name.trim(), { settings, width }, capturePreview?.());
+      if (!settings || !dialog.current?.open) return;
+      const preview = await capturePreview?.(settings);
+      const template = makeLibraryDocument(kind, name.trim(), { settings, width, ...(preview && previewStyle && { previewStyle }) }, preview);
       const destination = await saveLibraryDocument(template, target);
       setName('');
       setEntries((files) => [...files.filter((entry) => entry.source === 'bundled'), template, ...files.filter((entry) => entry.source !== 'bundled')]);
@@ -59,18 +62,25 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
     }
   }
 
-  function apply(entry) {
+  async function apply(entry) {
+    if (busy) return;
     try {
-      if (!entry.data.settings || typeof entry.data.settings !== 'object' || Array.isArray(entry.data.settings)) throw new TypeError();
-      if (readSettings) onApply(readSettings(entry.data.settings), entry.data.width);
+      setBusy(true);
+      setStatus(null);
+      const data = entry.source === 'bundled' && catalog ? await catalog.read(entry) : entry.data;
+      if (!dialog.current?.open) return;
+      if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new TypeError();
+      if (readSettings) onApply(readSettings(data.settings), data.width);
       else {
-        const template = { id: node.id, type, data: entry.data.settings, width: entry.data.width };
+        const template = { id: node.id, type, data: data.settings, width: data.width };
         const [next] = readProject({ version: 1, nodes: [template], edges: [] }).nodes;
         onApply(next.data, next.width);
       }
       dialog.current.close();
     } catch (issue) {
       setStatus({ error: true, text: issue instanceof TypeError ? 'Ez a fájl nem érvényes kártyasablon.' : issue.uiMessage ?? issue.message });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -79,12 +89,14 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
     const name = builtIn ? t(entry.title) : entry.title;
     return <button className="backup-card" key={entry.id} type="button" disabled={busy}
       aria-label={t('{0} betöltése', name)} onClick={() => apply(entry)}>
-      {entry.preview ? <img src={entry.preview} alt="" loading="lazy" /> : <div className="library-thumbnail" aria-hidden="true"><Icon size={28} /></div>}
-      <span><strong>{name}</strong><small>{builtIn ? title : formatDate(entry.at, dateOptions)}</small></span>
+      {renderPreview ? renderPreview(entry) : entry.preview ? <img src={entry.preview} alt="" loading="lazy" />
+        : <div className="library-thumbnail" aria-hidden="true"><Icon size={28} /></div>}
+      <span><strong>{name}</strong>{(!builtIn || !catalog) &&
+        <small>{builtIn ? title : formatDate(entry.at, dateOptions)}</small>}</span>
     </button>;
   }
 
-  return createPortal(<dialog ref={dialog} className="backup-dialog library-dialog" aria-labelledby={heading}
+  return createPortal(<dialog ref={dialog} className={previewStyle ? `backup-dialog library-dialog library-${previewStyle}` : 'backup-dialog library-dialog'} aria-labelledby={heading}
     onClose={onClose} onKeyDown={(event) => event.stopPropagation()}>
     <header>
       <LayoutTemplate size={19} /><h2 id={heading}>{t('{0} · Kártyasablonok', title)}</h2>
@@ -92,7 +104,7 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
     </header>
     <div className="library-dialog-body">
       {bundled.length > 0 && <section>
-        <h3>{t('Beépített sablonok')}</h3>
+        <h3>{t(catalog?.title ?? 'Beépített sablonok')}</h3>
         <div className="backup-grid">{bundled.map(tile)}</div>
       </section>}
       <section aria-busy={loading}>
@@ -101,12 +113,12 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
         {saved.length > 0 && <div className="backup-grid">{saved.map(tile)}</div>}
         {!saved.length && <p className="library-note">{t(loading ? 'Sablonok betöltése…' : 'Itt jelennek meg a saját mentéseid.')}</p>}
       </section>
-      <form className="library-template-save" onSubmit={save}>
+      {canSave && <form className="library-template-save" onSubmit={save}>
         <label className="field">{t('Sablon neve')}
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={64} required />
         </label>
         <button className="button primary" type="submit" disabled={!name.trim() || busy || loading}><Save size={15} /> {t('Sablon mentése')}</button>
-      </form>
+      </form>}
       {status && <p className="library-note" role={status.error ? 'alert' : 'status'}>{t(status.text)}</p>}
     </div>
   </dialog>, document.body);

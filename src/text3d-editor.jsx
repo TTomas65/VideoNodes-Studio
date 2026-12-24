@@ -15,12 +15,13 @@ import { Preview } from './preview';
 import { resolutions } from './project';
 import { RangeInput } from './range-input';
 import { makeText3DView } from './text3d-render';
+import { readTextureTarget, textureTargets } from './texture-settings';
 import { storeText3DFont } from './text3d-fonts';
 import { Text3DMaterialPanel } from './text3d-material-panel';
 import { Text3DMotionPane } from './text3d-motion-pane';
 import { Text3DStage } from './text3d-stage';
 import { text3DDuration, text3DLineTiming, text3DPhaseRange, text3DPosterTime as poster } from './text3d-motion.js';
-import { alignments3D, bevelProfiles, defaultText3D, defaultText3DPosition, lightRigs3D, maxText3DLength, maxText3DScale, readText3D, readText3DLines,
+import { alignments3D, bevelProfiles, defaultText3D, defaultText3DPosition, lightRigs3D, linkedTextureDensity, maxText3DLength, maxText3DScale, readText3D, readText3DLines,
   readText3DShape, recessProfiles, shapePresets3D, surfaces3D } from './text3d-settings';
 import './text3d.css';
 
@@ -76,10 +77,11 @@ function ShapeControls({ shape, onChange, onLibrary }) {
         onChange={(n) => set('backEdgeProfile', n)} />
       <Slider label="Hátoldali letörés mérete" min={0} max={.13} step={.005} value={linked ? shape.bevel : shape.backBevel}
         disabled={linked} onChange={(n) => set('backBevel', n)} />
-      <Slider label="Előlapi mélyedés" min={0} max={.4} step={.005} value={shape.recess} onChange={(n) => set('recess', n)} />
-      {shape.recess > 0 && <>
+      <Slider label="Előlapi mélyedés / kiemelés" min={-.4} max={.4} step={.005} value={shape.recess} onChange={(n) => set('recess', n)} />
+      {shape.recess !== 0 && <>
         <Slider label="Előlapi perem szélessége" min={0} max={.15} step={.001} value={shape.rim} onChange={(n) => set('rim', n)} />
-        <Choice label="Mélyedés profilja" value={shape.recessProfile} options={recessProfiles} onChange={(n) => set('recessProfile', n)} />
+        <Choice label={shape.recess < 0 ? 'Kiemelés profilja' : 'Mélyedés profilja'}
+          value={shape.recessProfile} options={recessProfiles} onChange={(n) => set('recessProfile', n)} />
       </>}
     </section>
     <section>
@@ -111,7 +113,7 @@ function download(blob, extension) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function Text3DEditor({ id, data, width, settings, background, onApply, onClose }) {
+export default function Text3DEditor({ id, data, width, settings, background, linkedMaterial, onApply, onClose }) {
   const dialog = useRef(null);
   const canvas = useRef(null);
   const editor = useRef(null);
@@ -167,7 +169,7 @@ export default function Text3DEditor({ id, data, width, settings, background, on
     setLoading(true);
     setError(null);
     const timer = setTimeout(() => {
-      makeText3DView(geometry).then((view) => {
+      makeText3DView(geometry, linkedMaterial).then((view) => {
         if (active) { setModel(view); setLoading(false); }
         else view.dispose();
       }).catch((issue) => {
@@ -175,7 +177,7 @@ export default function Text3DEditor({ id, data, width, settings, background, on
       });
     }, 75);
     return () => { clearTimeout(timer); active = false; };
-  }, [geometry]);
+  }, [geometry, linkedMaterial]);
   useEffect(() => () => model?.dispose(), [model]);
   useEffect(() => {
     if (!model) return;
@@ -361,7 +363,18 @@ export default function Text3DEditor({ id, data, width, settings, background, on
               <button type="button" className="button" onClick={() => setTab('shape')}><SlidersHorizontal size={15} />{t('3D formázás')}</button>
             </section>
           </>}
-          {tab === 'shape' && <ShapeControls shape={shape} onChange={(next) => change('shape', next)} onLibrary={() => setLibrary('text3d-shape')} />}
+          {tab === 'shape' && <>
+            {linkedMaterial && <section>
+              <h3>{t('Csatlakoztatott textúraanyag')}</h3>
+              <div className="background-summary"><span>{linkedMaterial.name}</span><span>{linkedMaterial.resolution} × {linkedMaterial.resolution}</span></div>
+              <Choice label="Textúra alkalmazása" options={textureTargets} value={readTextureTarget(draft.textureTarget)}
+                onChange={(next) => change('textureTarget', next)} />
+              <Slider label="Bekötött textúra sűrűsége" {...linkedTextureDensity} unit="×"
+                value={draft.textureDensity ?? linkedTextureDensity.initial} disabled={draft.textureTarget === 'none'}
+                onChange={(value) => change('textureDensity', value)} />
+            </section>}
+            <ShapeControls shape={shape} onChange={(next) => change('shape', next)} onLibrary={() => setLibrary('text3d-shape')} />
+          </>}
           {tab === 'motion' && <Text3DMotionPane motion={editMotion} presentation={linePresentation} duration={duration} playable={Boolean(text.trim())}
             onChange={changeMotion} onPresentation={changePresentation} onPlay={playMotion} />}
           {tab === 'position' && <PositionControls value={position} onChange={(value) => change('position', value)} />}

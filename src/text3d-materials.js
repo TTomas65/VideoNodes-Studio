@@ -3,35 +3,45 @@ import { materialParts3D } from './text3d-settings';
 import { defaultWireGrid, surfaces3D } from './text3d-surfaces';
 import { text3DTextureSet } from './text3d-textures';
 import { makeWireGridMaterial } from './text3d-wireframe';
+import { materialMaps, pbrMaps, pbrOptics, setTextureSurface } from './texture-materials';
 
 const parts = Object.keys(materialParts3D);
 
-export function updateText3DTextureScales(materials, scales) {
+export function updateText3DTextureScales(materials, scales, density = 1) {
   materials.forEach((material, index) => {
     if (material.userData.wireGrid) return;
-    const repeat = (material.userData.textureRepeat ?? 1) * 100 / (scales?.[parts[index]] ?? 100);
-    material.map?.repeat.setScalar(repeat);
-    material.normalMap?.repeat.setScalar(repeat);
+    const part = material.userData.texturePart ?? parts[index];
+    const densityFactor = material.userData.linkedTexture ? density : 1;
+    const repeat = (material.userData.textureRepeat ?? 1) * densityFactor * 100 / (scales?.[part] ?? 100);
+    for (const map of materialMaps(material)) map.repeat.setScalar(repeat);
   });
 }
 
 export function disposeText3DMaterials(materials) {
   for (const material of materials) {
-    material.map?.dispose();
-    material.normalMap?.dispose();
+    for (const map of materialMaps(material)) map.dispose();
     material.dispose();
   }
 }
 
-export function makeText3DMaterials(profile) {
-  const materials = (profile.backEdgeLinked === false ? parts : parts.slice(0, -1)).map((part) => {
+export function makeText3DMaterials(profile, texture, target = 'all', density = 1) {
+  const separateBack = profile.backEdgeLinked === false || (texture && (target === 'face' || target === 'back'));
+  const materials = (separateBack ? parts : parts.slice(0, -1)).map((surfacePart) => {
+    const part = surfacePart === 'back' && profile.backEdgeLinked !== false ? 'face' : surfacePart;
+    const roughness = profile.roughnessBySurface?.[part] ?? profile.roughness;
+    const bump = profile.bumpBySurface?.[part] ?? profile.bump;
+    if (texture && (target === 'all' || target === surfacePart)) {
+      const material = new MeshPhysicalMaterial({ ...pbrMaps(texture), ...pbrOptics(texture), envMapIntensity: 1.15 });
+      setTextureSurface(material, texture.surface, Math.max(.045, Math.min(1, roughness)), bump);
+      material.userData.texturePart = part;
+      material.userData.linkedTexture = true;
+      return material;
+    }
     const surface = surfaces3D[profile[part]];
     const color = profile.colors?.[part] ?? surface.color;
     if (surface.wire) return makeWireGridMaterial(profile.wireGrids?.[part] ?? defaultWireGrid, color);
     const glass = surface.opacity !== undefined;
     const metalness = surface.metal ?? 0;
-    const roughness = profile.roughnessBySurface?.[part] ?? profile.roughness;
-    const bump = profile.bumpBySurface?.[part] ?? profile.bump;
     const material = new MeshPhysicalMaterial({
       color,
       metalness, roughness: Math.max(.045, Math.min(1, surface.roughness * roughness)),
@@ -41,6 +51,7 @@ export function makeText3DMaterials(profile) {
       transparent: glass, opacity: surface.opacity ?? 1,
     });
     material.name = profile[part];
+    material.userData.texturePart = part;
     if (surface.highlight) material.userData.highlight = profile.highlights?.[part] ?? surface.highlight;
     const pattern = surface.pattern ?? surface.texture;
     if (pattern && (surface.pattern || bump)) {
@@ -55,6 +66,6 @@ export function makeText3DMaterials(profile) {
     }
     return material;
   });
-  updateText3DTextureScales(materials, profile.textureScales);
+  updateText3DTextureScales(materials, profile.textureScales, density);
   return materials;
 }

@@ -1,12 +1,13 @@
 import { t } from './i18n.js';
-import { activeBackgroundExtension } from './background-extension.js';
+import { activeBackgroundExtension, backgroundExtensionLoads } from './background-extension.js';
 import { fibrilPattern } from './fibril-pattern';
 import { gradientLabPatterns } from './gradient-lab-presets';
 import { plasmaOrbPattern } from './plasma-orb';
+import { sporePattern } from './spore-pattern';
 import { vantaPatterns } from './vanta-patterns';
 
 export const backgroundPatterns = Object.fromEntries(
-  [plasmaOrbPattern, fibrilPattern, ...gradientLabPatterns, ...vantaPatterns].map((pattern) => [pattern.id, pattern]),
+  [plasmaOrbPattern, fibrilPattern, sporePattern, ...gradientLabPatterns, ...vantaPatterns].map((pattern) => [pattern.id, pattern]),
 );
 export const backgroundPattern = (value) => Object.hasOwn(backgroundPatterns, value?.id)
   ? backgroundPatterns[value.id] : backgroundPatterns['amethyst-wave'];
@@ -40,7 +41,7 @@ export const defaultPattern = readBackgroundPattern();
 export function backgroundPatternLoads(backgrounds) {
   const templates = new Set(backgrounds.flatMap((background) =>
     background?.mode === 'pattern' && !activeBackgroundExtension(background) ? [backgroundPattern(background.pattern)] : []));
-  return [...templates].flatMap((template) => template.load ? [template.load()] : []);
+  return [...backgroundExtensionLoads(backgrounds), ...[...templates].flatMap((template) => template.load ? [template.load()] : [])];
 }
 
 const vertex = 'attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }';

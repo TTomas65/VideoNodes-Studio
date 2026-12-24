@@ -18,6 +18,8 @@ import { applyBackgroundEntry, previewBackgroundExtension } from './background-l
 import { BackgroundLibraryDialog } from './background-library-dialog';
 import { changeLightStreakSetting, lightStreakGradientStops, lightStreaksEngine } from './light-streaks-settings';
 import { changeHalftoneSetting, halftoneEngine, halftoneGradientStops, halftoneMaxRipples, halftoneRippleLifetime, randomHalftoneSettings } from './halftone-settings';
+import { changeSurgeSetting, surgeEngine } from './surge-settings';
+import { surgePointerLifetime } from './surge-pointer';
 import { listBundledLibraryFiles } from './save-library';
 import midnightBlue from '../presets/bundled/blue.background.videonodes.json';
 
@@ -123,13 +125,17 @@ function previewPoint(event) {
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
 }
 
-function GradientMonitor({ background, settings, running, size, halftone }) {
+function GradientMonitor({ background, settings, running, size, halftone, surge }) {
   const [frame, setFrame] = useState({ time: 0, now: 0 });
   const [pointer, setPointer] = useState(null);
   const [waves, setWaves] = useState([]);
   const elapsed = useRef(0);
+  const pendingSurge = useRef(null);
+  const surgeMoveFrame = useRef(null);
   const lastWave = halftone?.ripples ? waves.at(-1) : null;
-  const drawing = running || Boolean(lastWave);
+  const manualSurge = surge?.manualPointer && surge.pointerStrength > 0;
+  const lastPointer = manualSurge ? pointer : null;
+  const drawing = running || Boolean(lastWave || lastPointer);
   useEffect(() => {
     if (!drawing) return;
     const start = performance.now() - elapsed.current * 1000;
@@ -150,8 +156,27 @@ function GradientMonitor({ background, settings, running, size, halftone }) {
     return () => clearTimeout(timer);
   }, [waves]);
 
-  const interaction = halftone && { pointer, waves, now: Math.max(frame.now, lastWave?.start ?? 0) };
-  const canvasEvents = halftone && {
+  useEffect(() => {
+    if (!lastPointer) return;
+    const timer = setTimeout(() => setPointer(current => current === lastPointer ? null : current),
+      Math.max(0, (lastPointer.at + surgePointerLifetime) * 1000 - performance.now()));
+    return () => clearTimeout(timer);
+  }, [lastPointer]);
+  useEffect(() => () => cancelAnimationFrame(surgeMoveFrame.current), []);
+
+  const interaction = halftone ? { pointer, waves, now: Math.max(frame.now, lastWave?.start ?? 0) }
+    : manualSurge && { surgePointer: lastPointer, now: Math.max(frame.now, lastPointer?.at ?? 0) };
+  function moveSurge(event) {
+    const point = previewPoint(event);
+    if (!point) return;
+    pendingSurge.current = { ...point, at: performance.now() / 1000 };
+    if (surgeMoveFrame.current !== null) return;
+    surgeMoveFrame.current = requestAnimationFrame(() => {
+      surgeMoveFrame.current = null;
+      setPointer(pendingSurge.current);
+    });
+  }
+  const canvasEvents = halftone ? {
     onPointerMove: (event) => {
       if (halftone.pointerMode === 'preview') setPointer(previewPoint(event));
     },
@@ -163,6 +188,14 @@ function GradientMonitor({ background, settings, running, size, halftone }) {
         const start = performance.now() / 1000;
         setWaves((current) => [...current.slice(1 - halftoneMaxRipples), { ...point, start }]);
       }
+    },
+  } : manualSurge && {
+    className: 'surge-pointer-surface',
+    onPointerMove: moveSurge,
+    onPointerDown: (event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      moveSurge(event);
     },
   };
   return <Preview settings={settings} background={background} time={frame.time} interaction={interaction} canvasEvents={canvasEvents}
@@ -182,6 +215,7 @@ function BackgroundDialog({ background, previewBackground = background, summary,
   const { width, height } = resolutions[settings.resolution];
   const extension = activeBackgroundExtension(background);
   const halftone = extension?.definition.engine === halftoneEngine ? extension.values : null;
+  const surge = extension?.definition.engine === surgeEngine ? extension.values : null;
   const imageEffect = background.imageEffect?.effect;
   const gridBlackout = imageEffect === 'grid' && background.imageEffect.tuning?.grid?.blackout === true;
   useEffect(() => { dialog.current.showModal(); }, []);
@@ -230,7 +264,7 @@ function BackgroundDialog({ background, previewBackground = background, summary,
         <div className="gradient-surface" data-alpha-preview={previewBackground.mode === 'image'} ref={surface}>{previewIssue?.blocking ? <CapabilityWarning issue={previewIssue} />
           : <GradientMonitor key={halftone ? `${extension.definition.id}:${previewRevision}` : extension?.definition.id ?? (gridBlackout ? 'grid-blackout' : imageEffect)}
             background={previewBackground} settings={settings} running={moving && !paused && !library}
-            size={editorSize.expanded ? expandedSize ?? size : size} halftone={halftone} />}</div>
+            size={editorSize.expanded ? expandedSize ?? size : size} halftone={halftone} surge={surge} />}</div>
         <div className="gradient-preview-footer"><span>{extension ? t(extension.definition.title) : summary}</span>
           <div className="gradient-preview-actions">
             {halftone && !previewIssue?.blocking && document.fullscreenEnabled && <button type="button" className="icon-button"
@@ -270,14 +304,18 @@ function ExtensionControls({ instance, onChange, onReset, onRemove }) {
   const { definition, values } = instance;
   const lightStreaks = definition.engine === lightStreaksEngine;
   const halftone = definition.engine === halftoneEngine;
+  const surge = definition.engine === surgeEngine;
   const gradientStops = lightStreaks ? lightStreakGradientStops : halftone ? halftoneGradientStops : null;
   const set = (key, value) => onChange({ ...instance, values: lightStreaks ? changeLightStreakSetting(values, key, value)
-    : halftone ? changeHalftoneSetting(values, definition.initial, key, value) : { ...values, [key]: value } });
+    : halftone ? changeHalftoneSetting(values, definition.initial, key, value)
+      : surge ? changeSurgeSetting(values, key, value) : { ...values, [key]: value } });
   const groups = new Map();
   for (const field of definition.controls) {
     if (gradientStops && field.group === 'Színátmenet' && field.key !== 'gradMode' &&
       (values.gradMode === 'off' || (field.type === 'stops' && values.gradPreset !== 'custom'))) continue;
     if (halftone && field.key === 'rippleInterval' && !values.autoRipples) continue;
+    if (surge && (field.group === 'Automatikus egérmozgás' && !values.autoPointer ||
+      field.type === 'color' && values.paletteMode === 'gradient' || field.key === 'paletteStops' && values.paletteMode !== 'gradient')) continue;
     const group = field.group ?? definition.title;
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(field);
@@ -307,6 +345,14 @@ function ExtensionControls({ instance, onChange, onReset, onRemove }) {
           {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
         </Select>
       </label>;
+      if (surge && key === 'paletteStops') {
+        const stops = [...values[key]].sort((a, b) => a.at - b.at);
+        const ramp = stops.map(({ color, at }) => `${color} ${at}%`).join(', ');
+        return <div key={key} className="surge-color-ramp">
+          <div className="gradient-ramp" style={{ background: `linear-gradient(90deg, ${ramp})` }} />
+          <GradientPalette maxStops={8} showAngle={false} value={{ stops }} onChange={({ stops }) => update(stops)} />
+        </div>;
+      }
       if (type === 'stops') return <ExtensionStops key={key} label={label} stops={values[key]} onChange={update} />;
       return <Slider key={key} label={t(label)} min={min} max={max} step={step} unit={unit} value={values[key]} onChange={update} />;
     })}

@@ -2,7 +2,7 @@ import playerUrl from 'virtual:html-player';
 import css from './html-page.css?raw';
 import githubIcon from './html-github.svg?raw';
 import { t, locale } from './i18n';
-import { backgroundFromSource, editorComposition, isCompositionCard, linkedBackground, upstream } from './project';
+import { backgroundFromSource, editorComposition, isCompositionCard, linkedBackground, sourceSettings, upstream } from './project';
 import { isSpatialText } from './spatial-text';
 import { usableBackground } from './background';
 import { makeLayerComposition } from './layer-composition';
@@ -43,7 +43,7 @@ export function pageSources(id, nodes, edges) {
     if (!node) continue;
     const composition = isCompositionCard(node.type) ? editorComposition(node, nodes, edges)
       : makeLayerComposition({}, [{ port, id: node.id, kind: port === 'media' ? 'background' : node.type,
-        data: node.data, background: backgroundFromSource(node, nodes, edges) }]);
+        data: sourceSettings(node, nodes, edges), background: backgroundFromSource(node, nodes, edges) }]);
     if (!composition.duration) continue;
     const track = pack(composition);
     if (track.layers.some(clip => clip.kind !== 'transition' && (clip.kind !== 'background' || clip.background))) tracks[port] = track;

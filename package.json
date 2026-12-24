@@ -1,8 +1,11 @@
 {
   "name": "present-fflow",
-  "version": "0.44.0-beta",
+  "version": "0.45.0-beta",
   "private": true,
   "type": "module",
+  "imports": {
+    "#surge-original": "./src/surge-original.js"
+  },
   "scripts": {
     "predev": "node scripts/prepare-ffmpeg.mjs",
     "dev": "vite --host 127.0.0.1",

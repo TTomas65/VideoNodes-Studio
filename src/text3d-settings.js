@@ -4,11 +4,13 @@ import { readCaptionFont } from './caption-fonts.js';
 import { readCaptionAlignments, readCaptionLineSpacing, readTextRuns } from './caption-format';
 import { hexColor } from './background';
 import { defaultWireGrid, surfaces3D, wireGridPatterns, wireGridRanges } from './text3d-surfaces';
+import { readTextureTarget } from './texture-settings';
 export { surfaces3D } from './text3d-surfaces';
 
 export const maxText3DLength = 480;
 export const maxText3DScale = 2500;
 export const text3DTextureRange = { min: 20, max: 500, initial: 100 };
+export const linkedTextureDensity = { min: .1, max: 16, step: .05, initial: 1 };
 export const materialParts3D = { face: 'Előlap', edge: 'Perem', side: 'Oldal', back: 'Hátlap' };
 export const text3DMaterialFactors = {
   roughness: { label: 'Felületi érdesség', min: .15, max: 2, initial: 1 },
@@ -51,6 +53,7 @@ export const text3DShadowFields = {
 export const defaultText3D = {
   text: '3D szöveg', font: 'Poppins', weight: 750, shape: defaultText3DShape, motion: defaultText3DMotion, position: defaultText3DPosition,
   shadow: defaultText3DShadow, linePresentation: defaultText3DLines,
+  textureDensity: linkedTextureDensity.initial,
 };
 
 const numeric = (value, min, max, fallback) => Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -159,7 +162,7 @@ export function readText3DShape(value) {
       backBevel: numeric(src.backBevel, 0, .13, bevel), backEdgeProfile: choice(src.backEdgeProfile, bevelProfiles, edgeProfile),
     }),
     rim: numeric(src.rim, 0, .15, defaultText3DShape.rim),
-    recess: numeric(src.recess, 0, .4, defaultText3DShape.recess),
+    recess: numeric(src.recess, -.4, .4, defaultText3DShape.recess),
     recessProfile: choice(src.recessProfile, recessProfiles, defaultText3DShape.recessProfile),
     face: choice(src.face, surfaces3D, defaultText3DShape.face), edge: choice(src.edge, surfaces3D, defaultText3DShape.edge),
     side, back: choice(value?.back, surfaces3D, side),
@@ -199,6 +202,8 @@ export function readText3D(value = {}) {
     ...(lighting && { lighting: { key: readText3DLight(lighting.key), rim: readText3DLight(lighting.rim),
       studio: { ...readText3DLight(lighting.studio), directed: lighting.studio?.directed === true } } }),
     shadow: readText3DShadow(value.shadow),
+    textureTarget: readTextureTarget(value.textureTarget),
+    textureDensity: numeric(value.textureDensity, linkedTextureDensity.min, linkedTextureDensity.max, linkedTextureDensity.initial),
     shape: readText3DShape(value.shape),
     motion: {
       entrance: motionIds.has(m?.entrance) ? m.entrance : defaultText3DMotion.entrance,

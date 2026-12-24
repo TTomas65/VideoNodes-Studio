@@ -12,6 +12,14 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ## Version history
 
+### 0.45 Beta — 2026-12-24
+
+- Added the [Texture Generator](#texture-generator). Create six PBR maps from an uploaded image or a connected AI image, save and reload portable materials, or choose from 24 bundled Caldera materials.
+- Added live material previews and an 888 × 888 studio render with soft shadows, reflections, and a progress indicator. Adjust texture contrast, light transmission, and refraction on both generated and imported materials.
+- Connect materials to [3D Texts](#3d-text), choose which surfaces use them, and adjust texture density on the lettering. The front face can now be recessed or raised, with an option to mirror its profile on the back.
+- Added **Spore · Particle flow** to [Generated patterns](#backgrounds). It can form a floating particle cluster or a rolling surface, with controls for grain density, motion, lighting, and camera.
+- Added **Surge · Cobalt particle wave** as a bundled background extension. Pan the camera, push the particles with the pointer, animate a preset pointer path for export, and recolor the wave from a shared gradient palette.
+
 ### 0.44 Beta — 2026-12-21
 
 - Added the [3D Ribbon Text card](#3d-ribbon-text) with four motion presets, beveled metallic surfaces, optional arrowheads, and adjustable camera motion.
@@ -103,9 +111,21 @@ Choose between displaying all lines together, revealing lines one after another 
 
 Use the **3D Texts** card to create extruded titles with independent entrance, middle, and exit motion. The rich text editor supports formatting and materials on selected characters or lines. Adjust letter and line spacing, display lines together or in sequence, or use one line at a time.
 
-- Set extrusion, edge profiles, and face recesses. Link the rear bevel to the front or adjust it independently.
+- Set extrusion and edge profiles. Use **Front recess / relief** to raise the face at negative values or recess it at positive values. Zero leaves the face level with the rim. Link the rear profile to the front to mirror the change on the back.
 - Apply materials to all surfaces or choose them separately for the front, edge, side, and back. Adjust color, roughness, texture scale, and surface relief, or use a configurable wireframe.
 - Position, rotate, and scale the title in the preview. Set the lighting and shadow, browse motion samples, or animate a title along a perspective scroll. Export a PNG or GLB from the editor, or connect the card to a video composition.
+
+## Texture Generator
+
+The **Texture Generator** card builds a PBR material from a local PNG, JPEG, or WebP image, or from the selected output of an **AI Image Generation** card. Choose a square patch, select a material type, and adjust lighting removal, seamless tiling, relief, roughness, metallic response, and occlusion. Generation runs in a browser worker. Rotate the material sphere on its pedestal and change the light direction to inspect the finish.
+
+The pedestal updates while editing. Click **Material sphere** for a higher-resolution studio render. It uses multiple samples to smooth edges and soften shadows, and shows its progress below the preview. Choose the **Glass** profile to generate a transmissive material, or adjust **Light transmission**, **Index of refraction**, and **Texture contrast** on a loaded material. The studio backdrop shows how light bends through the sphere.
+
+Image-based materials use fast worker-generated preview maps while you move the sliders. Applying or saving generates six 8-bit PNG maps at the chosen resolution, up to 2048 × 2048. Base color uses sRGB. Normal (OpenGL +Y), height, roughness, metallic, and ambient occlusion hold data values. Download any generated map individually, or save the source image, material settings, and embedded maps as a version 1 `.texture.videonodes.json` file. Projects also preserve the material and graph connections.
+
+Open **Save and load materials** to browse the 24 Caldera factory materials and your own saved materials. The factory library uses the studio thumbnails and six original 768 × 768 browser maps from [Caldera 1.0](https://github.com/gokayfem/caldera/releases/tag/v1.0.0). The app loads the maps for the selected material and embeds them as PNGs in project and material saves. Caldera assets are provided by gokayfem under the [MIT License](public/licenses/caldera.txt).
+
+Connect **Material** to the **3D Texts** card and choose which surfaces use it under **3D styling**. **Connected texture density** controls the number of repeats of the incoming pattern over the letters and is saved with the text card. The renderer uses base color, normal, roughness, metallic, and ambient occlusion along with the material's optical settings. The height map is available as a separate export.
 
 ## 3D Ribbon Text
 
@@ -144,11 +164,15 @@ Connect a Background card to the renderer for a shared background. Connect one d
 | --- | --- |
 | **Image upload** | Import a browser-readable image up to 25 MB. Adjust fit, position, zoom, opacity, and the color behind it. |
 | **Gradient and animation** | Build a linear or radial gradient with up to five stops, or choose a preset. Keep it still or animate it with rotation, drift, or pulse. |
-| **Generated patterns** | Explore procedural designs, Gradient Lab-inspired styles, Vanta.js effects, and Fibril Motion. Adjust the settings each pattern exposes, such as colors, speed, scale, distortion, lighting, and the starting phase. |
+| **Generated patterns** | Explore procedural designs, Gradient Lab-inspired styles, Vanta.js effects, Fibril Motion, and Spore. Adjust the settings each pattern exposes, such as colors, speed, scale, distortion, lighting, and the starting phase. |
 
 Choose **Fibril Motion** for animated filament waves, spirals, rings, and sculptural shapes. Browse the 18 style thumbnails, set the background and filament colors, and adjust motion, lighting, and framing. For a still background, choose **Static** and use **Start phase** to select a frame. The bundled engine uses WebGL 2 when available and falls back to a simplified Canvas 2D rendering mode. [Fibril Motion API](https://github.com/pradeepxkapoor/fibril-motion/blob/main/docs/api.md)
 
+**Spore · Particle flow** creates a moving granular background as a floating colony or a rolling surface. Choose a preset and tune the flow, pulses, vortices or budding, then set the grain density, lighting, and camera. Playback and exports use the same timeline position. WebGL 2 draws the detailed particles, with a reduced-density Canvas 2D mode for other browsers. The effect uses a seekable procedural field inspired by Jaume Sanchez's GPU particle simulation. [Codevember Spore explainer](https://spite.github.io/codevember-2026/16/explainer.html)
+
 Save settings within each mode and reload them from the background editor. The card-header library opens installable background extensions. See the [extension format and bundled examples](presets/extensions/background/README.md).
+
+**Surge · Cobalt particle wave** is a bundled extension inspired by Luis Bizarro’s particle-wave demo. Open it from the Background card’s extension library. The VideoNodes version runs on WebGL with a Canvas fallback, offers five camera views with horizontal and vertical pan, and reacts to pointer movement in the editor. Choose an automatic sweep, ellipse, or figure-eight path for exports. Set each color individually or use the shared gradient palette to recolor the background, grains, and spray together. [Original Surge demo](https://webgpu.toys/surge/)
 
 Image effects include looping zoom and waves, lighting and color modulation, monochrome sweeps, glints, selective blur, and animated line grids. A grid can also cycle through cells that fade into monochrome and black before recovering. The pattern library includes WebGL-based designs with their own controls.
 

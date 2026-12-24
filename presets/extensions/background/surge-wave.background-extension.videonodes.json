@@ -1,0 +1,12 @@
+{
+  "format": "VideoNodes",
+  "version": 1,
+  "kind": "background-extension",
+  "id": "videonodes.surge-wave",
+  "title": "Surge · Kobaltkék szemcsehullám",
+  "data": {
+    "mode": "pattern",
+    "engine": "surge-wave",
+    "animated": true
+  }
+}

@@ -8,4 +8,5 @@ backups/saves/
 /Atmeneti/
 /Atmeneti2/
 /inditas.txt
+/src/surge-original.local.js
 *.log

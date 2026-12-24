@@ -106,7 +106,7 @@ function endProfile(edge, edgeProfile, half, cut, rim, recessProfile) {
   const outside = [0, half - edge];
   const lip = [edge, half];
   const mouth = [edge + (cut ? rim : 0), half];
-  const wallWidth = cut && recessProfile !== 'square' ? Math.min(.13, cut * .7) : 0;
+  const wallWidth = recessProfile === 'square' ? 0 : Math.min(.13, Math.abs(cut) * .7);
   const floor = [mouth[0] + wallWidth, half - cut];
   return { floor, walls: [
     [outside, ...profileCurve(edgeProfile, outside, lip)],
@@ -201,6 +201,7 @@ function letterMeshGeometry(outlines, shape) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('uv2', geometry.getAttribute('uv'));
   geometry.setIndex(indices);
   groups.forEach((group) => geometry.addGroup(...group));
   geometry.computeVertexNormals();

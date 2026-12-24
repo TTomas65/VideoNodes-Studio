@@ -15,7 +15,7 @@ A `data` mező tartalma
 | Mező | Érték |
 | --- | --- |
 | `mode` | `gradient` színátmenet, `pattern` generált minta, `image` képre rajzolt effekt |
-| `engine` | `canvas-2d`, vagy a lent ismertetett `light-streaks` és `halftone-shapes` |
+| `engine` | `canvas-2d`, illetve a beépített `light-streaks`, `halftone-shapes` és `surge-wave` |
 | `animated` | `true` esetén a `$time` a jelenet ideje másodpercben. Statikus bővítménynél nulla. |
 | `controls` | Legfeljebb 12 vezérlő egyedi `key`, olvasható `label` és `initial` értékkel |
 | `layers` | 1–12 réteg rajzolási sorrendben |
@@ -46,3 +46,9 @@ Az `Atmeneti` mappából átvett generátor a fenti fájlkeretet és a VideoNode
 ## Animált halftone formák
 
 A `halftone-shapes` beépített motor `pattern` módú JSON-fájlja a `src/halftone-settings.js` vezérlőinek kezdőértékeit fogadhatja a `data.initial` mezőben. A minta a jelenet idejéből számítja a képkockákat WebGL 2-vel vagy WebGL-lel. A kattintási hullámok az élő előnézetben játszhatók le. Az automatikus hullámok, illetve a rögzített és a keringő középpont hatása a videóexportban is megjelenik.
+
+## Surge · Kobaltkék szemcsehullám
+
+A `surge-wave` gyári bővítmény a VideoNodes saját WebGL-rajzolójával jeleníti meg a hullámot, a tarajt és a szétváló szemcséket. WebGL nélkül a Canvas változat fut. A vezérlők kezdőértékeit a `data.initial` tartalmazhatja. Az elérhető mezőket a `src/surge-settings.js` sorolja fel. A kamera és a hullám mozgása a jelenet idejét követi. [Luis Bizarro Surge-demója](https://webgpu.toys/surge/)
+
+A kamera vízszintesen és függőlegesen is eltolható. Az előnézet vásznán az egér mozgatásával terelhetők a szemcsék. Az automatikus egérpálya a jelenet idejéhez igazodik, így exportban is fut. A Színátmenet mód a paletta pontjaiból mintavételezi a hátteret, az árnyékokat, a szemcséket és a permetet.

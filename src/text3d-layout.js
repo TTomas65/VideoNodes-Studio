@@ -75,7 +75,8 @@ export async function makeText3DLayout(data) {
       }
       if (current.geometry) {
         if (previous && !previous.geometry && row.letters.length) gaps++;
-        const d = shape.depth * entry.scale;
+        const { min, max } = current.geometry.boundingBox;
+        const d = max.z - min.z;
         depth = Math.max(depth, d);
         row.letters.push({ ...current, x: pen + current.x, y: current.y + baseline, offset: entry.offset, d, gaps });
       }
