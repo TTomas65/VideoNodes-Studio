@@ -5,6 +5,12 @@ const mime = 'application/vnd.videonodes.project';
 const inlineAsset = '$videonodesMedia';
 export const projectArchiveSuffix = '.videonodes';
 export const libraryFileAccept = '.json,.videonodes,application/json';
+export const texturedPresetKinds = new Set(['text3d', 'text3d-shape']);
+export const isTexturedPreset = (entry) => {
+  const settings = entry?.data?.settings;
+  return texturedPresetKinds.has(entry?.kind) && Boolean(settings?.embeddedMaterial ||
+    (Array.isArray(settings?.textureInputs) && settings.textureInputs.some(input => input?.embeddedMaterial)));
+};
 
 export function dataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -15,7 +21,7 @@ export function dataUrl(blob) {
   });
 }
 
-export async function packProject(document, assets) {
+export async function packLibraryArchive(document, assets) {
   const parts = [];
   const slices = [];
   const inline = [];
@@ -51,7 +57,7 @@ export async function packProject(document, assets) {
   return { blob: new Blob([header, manifest, ...parts], { type: mime }), archive: true };
 }
 
-export async function readProjectArchive(file) {
+export async function readLibraryArchive(file) {
   const header = new Uint8Array(await file.slice(0, headerSize).arrayBuffer());
   if (!magic.every((byte, index) => byte === header[index])) return null;
   const size = header.length === headerSize && new DataView(header.buffer).getFloat64(magic.length);
@@ -66,7 +72,10 @@ export async function readProjectArchive(file) {
     start += size;
     return blob;
   });
-  if (start !== file.size || document?.kind !== 'project' || !document.data) throw new SyntaxError('Invalid project archive');
+  const project = document?.kind === 'project';
+  if (start !== file.size || !document?.data || (!project && (!isTexturedPreset(document) || layerAssets))) {
+    throw new SyntaxError('Invalid archive');
+  }
   function blob(index) {
     if (!Number.isInteger(index) || !parts[index]) throw new SyntaxError('Invalid project archive');
     return parts[index];
@@ -78,6 +87,7 @@ export async function readProjectArchive(file) {
     };
   }
   document.data.inlineAssets = Object.fromEntries(inline.map((index) => [index, blob(index)]));
+  if (!project) document.data = await restoreInlineAssets(document.data);
   return document;
 }
 

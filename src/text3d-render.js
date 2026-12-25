@@ -6,14 +6,16 @@ import { prepareText3DLineMotion } from './text3d-line-motion';
 import { grainSweepUniforms, makeText3DGrains } from './text3d-grains';
 import { disposeText3DMaterials, makeText3DMaterials, updateText3DTextureScales } from './text3d-materials';
 import { attachStudioLight, ENVIRONMENTS, setStudioLight } from './text3d-lighting';
-import { defaultText3DLight, defaultText3DShadow } from './text3d-settings';
+import { activeText3DMaterials, defaultText3DLight, defaultText3DShadow, text3DTextureInputs } from './text3d-settings';
 import { makeText3DShadow } from './text3d-shadow';
 import { spatialScrollOrder, text3DPosterTime, text3DTravelVectors } from './text3d-motion.js';
 import { makeStudioEnvironment } from './studio-environment';
 import { prepareTextureMaterial } from './texture-materials';
+import { makeGlassInterior } from './glass-rendering';
 
 let sharedStage;
 let areaLightsReady = false;
+const hiddenSurface = new THREE.MeshBasicMaterial({ visible: false });
 
 function getStage() {
   if (sharedStage && !sharedStage.renderer.getContext().isContextLost()) return sharedStage;
@@ -127,11 +129,12 @@ function placeScroll(root, scroll, layout, depth, width, height, distance, inten
   root.position.y += dy * travel * (2 * scroll.progress - 1);
 }
 
-export async function makeText3DView(data, linkedMaterial = data.linkedTexture) {
-  const texture = await prepareTextureMaterial(linkedMaterial);
+export async function makeText3DView(data, materials = activeText3DMaterials(data)) {
+  const textures = await Promise.all(materials.map(material => prepareTextureMaterial(material)));
   const layout = await makeText3DLayout(data);
   const root = new THREE.Group();
   root.name = 'VideoNodes Studio 3D text';
+  const interiors = new THREE.Group();
   const objects = layout.letters.map((letter, index) => {
     const mesh = new THREE.Mesh(letter.geometry, []);
     mesh.name = `${index + 1} ${letter.glyph}`;
@@ -146,6 +149,7 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
   let materialSettings;
   const templates = new Map();
   const sidesByRowAndMaterial = new Map();
+  const interiorMaterials = new Map();
   const grains = new Map();
   const scrollAngles = new THREE.Euler(0, 0, 0, spatialScrollOrder);
   const scrollRotation = new THREE.Quaternion();
@@ -154,6 +158,9 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
     objects.forEach(({ face }) => face?.dispose());
     for (const materials of sidesByRowAndMaterial.values()) materials.forEach((material) => material.dispose());
     sidesByRowAndMaterial.clear();
+    for (const material of interiorMaterials.values()) material.dispose();
+    interiorMaterials.clear();
+    interiors.clear();
     for (const materials of templates.values()) disposeText3DMaterials(materials);
     templates.clear();
   }
@@ -161,12 +168,16 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
     const { shape, runs = [] } = settings;
     if (!objects.length) return;
     const previous = materialSettings;
+    if (previous === settings) return;
     materialSettings = settings;
-    if (previous && previous.runs === settings.runs && previous.textureTarget === settings.textureTarget) {
-      if (previous.shape === shape && previous.textureDensity === settings.textureDensity) return;
+    const inputs = text3DTextureInputs(settings);
+    const oldInputs = previous && text3DTextureInputs(previous);
+    if (previous && previous.runs === settings.runs && oldInputs.length === inputs.length &&
+        inputs.every((input, index) => input.textureTarget === oldInputs[index].textureTarget)) {
+      if (previous.shape === shape && inputs.every((input, index) => input.textureDensity === oldInputs[index].textureDensity)) return;
       if (['face', 'edge', 'side', 'back', 'backEdgeLinked', 'colors', 'highlights', 'wireGrids',
         'roughness', 'bump', 'roughnessBySurface', 'bumpBySurface'].every((key) => previous.shape[key] === shape[key])) {
-        for (const materials of templates.values()) updateText3DTextureScales(materials, shape.textureScales, settings.textureDensity);
+        for (const materials of templates.values()) updateText3DTextureScales(materials, shape.textureScales, inputs);
         return;
       }
     }
@@ -179,7 +190,7 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
       const { material: id, color } = run ?? {};
       if (!templates.has(id)) templates.set(id, makeText3DMaterials(id
         ? { ...shape, face: id, edge: id, side: id, back: id, colors: undefined, highlights: undefined } : shape,
-      texture, settings.textureTarget, settings.textureDensity));
+      textures, inputs));
       const base = templates.get(id);
       const key = `${row}:${id ?? ''}`;
       if (!sidesByRowAndMaterial.has(key)) sidesByRowAndMaterial.set(key, base.slice(1).map((material) => {
@@ -192,6 +203,25 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
       if (color && !object.face.userData.linkedTexture) object.face.color.set(color);
       attachStudioLight(object.face, row);
       mesh.material = [object.face, edge, side, back ?? object.face];
+      object.interior = null;
+      if (mesh.material.some(material => material.userData.glassFinish)) {
+        const inner = mesh.material.map((material) => {
+          if (!material.userData.glassFinish) return hiddenSurface;
+          if (!interiorMaterials.has(material)) {
+            const rear = makeGlassInterior(material);
+            attachStudioLight(rear, row, true);
+            interiorMaterials.set(material, rear);
+          }
+          return interiorMaterials.get(material);
+        });
+        const rear = new THREE.Mesh(mesh.geometry, inner);
+        rear.frustumCulled = false;
+        rear.renderOrder = 1;
+        rear.matrixAutoUpdate = false;
+        rear.matrix = mesh.matrix;
+        interiors.add(rear);
+        object.interior = rear;
+      }
     }
   }
 
@@ -208,12 +238,13 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
     root.rotation.set(...[rx, ry, rz].map(THREE.MathUtils.degToRad));
     if (now.scroll?.rotation) root.quaternion.multiply(scrollRotation.setFromEuler(scrollAngles.set(...now.scroll.rotation)));
     root.scale.setScalar(scale / 100);
-    for (const [index, { mesh, face, letter }] of objects.entries()) {
+    for (const [index, { mesh, face, letter, interior }] of objects.entries()) {
       const pose = now.letter(index);
       mesh.position.set(letter.x + pose.x, letter.y + pose.y + (now.offsetY ?? 0), pose.z);
       mesh.rotation.set(pose.rx, pose.ry, pose.rz);
       mesh.scale.set(pose.sx, pose.sy, pose.sz);
       mesh.visible = pose.sx > .0001 && pose.sy > .0001 && pose.sz > .0001;
+      if (interior) interior.visible = mesh.visible;
       face.emissive?.set(now.glow ?? 0).multiplyScalar(pose.glow);
     }
     return now;
@@ -288,9 +319,11 @@ export async function makeText3DView(data, linkedMaterial = data.linkedTexture) 
           stage.castShadow(renderer, scene, camera, width, height, textAreaHeight * shadow.distance / 100, plane, shadow, root.position.z);
           renderer.autoClear = false;
         }
+        if (interiors.children.length) root.add(interiors);
         if (dust) root.add(dust);
         renderer.render(scene, camera);
       } finally {
+        root.remove(interiors);
         if (dust) root.remove(dust);
         renderer.autoClear = true;
         scene.remove(root);

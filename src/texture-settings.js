@@ -9,8 +9,19 @@ export const textureMapNames = {
 export const textureMapKeys = Object.keys(textureMapNames);
 export const textureSizes = [256, 512, 1024, 2048];
 const materialSizes = [...textureSizes, 768];
-export const textureTargets = { all: 'Minden felület', face: 'Előlap', edge: 'Perem', side: 'Oldal', back: 'Hátlap', none: 'Saját 3D anyagok' };
-export const readTextureTarget = (value) => Object.hasOwn(textureTargets, value) ? value : 'all';
+export const textureTargets = { face: 'Előlap', edge: 'Perem', side: 'Oldal', back: 'Hátlap' };
+const textureSurfaces = Object.keys(textureTargets);
+export function selectedTextureSurfaces(value) {
+  if (Array.isArray(value)) return textureSurfaces.filter((part) => value.includes(part));
+  if (value === 'none') return [];
+  return Object.hasOwn(textureTargets, value) ? [value] : textureSurfaces;
+}
+
+export function readTextureTarget(value) {
+  const surfaces = selectedTextureSurfaces(value);
+  if (surfaces.length === textureSurfaces.length) return 'all';
+  return surfaces.length > 1 ? surfaces : surfaces[0] ?? 'none';
+}
 export const textureProfiles = {
   natural: { label: 'Fotófelület', relief: .94, roughness: .59, metalness: 0, variation: .23, structure: .13 },
   stone: { label: 'Kő és vakolat', relief: 1.26, roughness: .78, metalness: 0, variation: .24, structure: .32 },
@@ -59,6 +70,7 @@ export const readTextureSurface = (value) => ({
   ...Object.fromEntries(textureSurfaceFields.map(({ key, min, max, initial }) => [key, range(value?.[key], min, max, initial)])),
   colorContrast: range(value?.colorContrast, textureContrastField.min, textureContrastField.max, textureContrastField.initial),
   invert: value?.invert === true,
+  ...(value?.cutout === true && { cutout: true }),
 });
 export const defaultTextureSurface = readTextureSurface();
 export const readTextureOptics = (value) => Object.fromEntries(textureOpticsFields.map(({ key, min, max, initial }) =>

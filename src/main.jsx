@@ -29,6 +29,7 @@ import { backgroundCapabilityIssue, renderCapabilityIssue } from './browser-capa
 import { SystemDiagnostics, useBrowserCapabilities } from './system-diagnostics';
 import { EditorNavigationContext } from './editor-navigation';
 import { useGraphHistory } from './use-graph-history';
+import { withText3DTexturePorts } from './text3d-settings';
 
 const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Budapest' };
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
@@ -36,7 +37,7 @@ const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUU
 const nodeKinds = Object.keys(label);
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.45 Beta';
+const version = '0.46 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -412,6 +413,7 @@ function App({ project }) {
       const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count, data.ports);
       next.data = { ...data, ports };
     }
+    if (node.type === 'text3d') next.data = withText3DTexturePorts(data, node.data.textureInputs?.length ?? 0);
     removeBackgroundImageInput(node, next.data.mode);
     setNodes((items) => items.map((item) => item.id === id ? { ...item, data: next.data, width: next.width } : item));
     setDirty(true);

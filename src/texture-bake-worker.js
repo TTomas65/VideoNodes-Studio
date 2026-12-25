@@ -1,5 +1,7 @@
 // Periodic sampling, illumination removal, and height-derived maps follow
 // the workflow described by Caldera (https://github.com/gokayfem/caldera).
+import { studioMaterialMaps } from './studio-material-maps.js';
+
 const sat = (value) => Math.min(1, Math.max(0, value));
 const lerp = (a, b, t) => a + (b - a) * t;
 const tau = 2 * Math.PI;
@@ -137,9 +139,9 @@ function outputMaps(source, size, options) {
   return map;
 }
 
-self.onmessage = ({ data: { bytes, size, options } }) => {
+self.onmessage = ({ data: { bytes, size, options, studio } }) => {
   try {
-    const maps = outputMaps(new Uint8ClampedArray(bytes), size, options);
+    const maps = studio ? studioMaterialMaps(studio, size) : outputMaps(new Uint8ClampedArray(bytes), size, options);
     self.postMessage({ maps }, Object.values(maps).map(bytes => bytes.buffer));
   } catch {
     self.postMessage({ error: true });

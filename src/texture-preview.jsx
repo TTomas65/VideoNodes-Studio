@@ -11,7 +11,7 @@ function displayFrame(canvas, image) {
   canvas.getContext('2d', { alpha: false }).drawImage(image, 0, 0);
 }
 
-export default function TexturePreview({ material, live, liveMaps, source, bake, surface, optics, renderRequest, hidden }) {
+export default function TexturePreview({ material, live, liveMaps, source, bake, surface, optics, shape, renderRequest, hidden }) {
   const canvas = useRef(null);
   const stage = useRef(null);
   const pointer = useRef(null);
@@ -25,6 +25,8 @@ export default function TexturePreview({ material, live, liveMaps, source, bake,
   const [turn, setTurn] = useState(initialSampleTurn);
   const { maps, resolution } = material ?? {};
   const visibleMaps = liveMaps ?? maps;
+  const cube = shape === 'cube';
+  const rendering = t(cube ? 'Anyagkocka renderelése…' : 'Anyaggömb renderelése…');
 
   useLayoutEffect(() => () => { stage.current?.sample.dispose(); stage.current = null; }, []);
   useEffect(() => {
@@ -56,7 +58,7 @@ export default function TexturePreview({ material, live, liveMaps, source, bake,
           ? await bakeTexturePreview(source, bake, signal, Math.min(1024, bake.resolution))
           : await prepareTextureMaterial({ maps, resolution });
         signal.throwIfAborted();
-        const frame = await renderTextureStudio(images, { light, turn, surface, optics }, signal, setProgress);
+        const frame = await renderTextureStudio(images, { light, turn, surface, optics, shape }, signal, setProgress);
         signal.throwIfAborted();
         displayFrame(canvas.current, frame);
         setReady(true);
@@ -74,7 +76,7 @@ export default function TexturePreview({ material, live, liveMaps, source, bake,
       controller.abort();
       studio.current = null;
     };
-  }, [renderRequest, hidden, light, turn, surface, optics, live, source, bake, maps, resolution]);
+  }, [renderRequest, hidden, light, turn, surface, optics, shape, live, source, bake, maps, resolution]);
 
   useLayoutEffect(() => {
     if (!decoded || !visibleMaps || decoded.maps !== visibleMaps || hidden || studio.current) return;
@@ -84,19 +86,19 @@ export default function TexturePreview({ material, live, liveMaps, source, bake,
         stage.current.sample.setMaterial(decoded.images);
         stage.current.images = decoded.images;
       }
-      displayFrame(canvas.current, stage.current.sample.draw({ light, turn, surface, optics }));
+      displayFrame(canvas.current, stage.current.sample.draw({ light, turn, surface, optics, shape }));
       setReady(true);
     } catch {
       stage.current?.sample.dispose();
       stage.current = null;
       setReady(false);
     }
-  }, [decoded, visibleMaps, light, turn, surface, optics, renderRequest, hidden, renderError]);
+  }, [decoded, visibleMaps, light, turn, surface, optics, shape, renderRequest, hidden, renderError]);
 
   const fallback = maps?.baseColor.src ?? source?.src;
   return <div className="texture-sphere" hidden={hidden} aria-busy={progress !== null || visibleMaps !== decoded?.maps}>
     {!ready && fallback && <img src={fallback} alt={t('Alapszín')} />}
-    <canvas ref={canvas} hidden={!ready} aria-label={t('Megvilágított anyaggömb talapzaton')}
+    <canvas ref={canvas} hidden={!ready} aria-label={t(cube ? 'Megvilágított anyagkocka talapzaton' : 'Megvilágított anyaggömb talapzaton')}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         pointer.current = { x: event.clientX, turn };
@@ -106,10 +108,10 @@ export default function TexturePreview({ material, live, liveMaps, source, bake,
         if (pointer.current) setTurn(pointer.current.turn + (event.clientX - pointer.current.x) * .014);
       }} onLostPointerCapture={() => { pointer.current = null; }} />
     {progress !== null && <div className="texture-progress" role="status">
-      <span>{t('Anyaggömb renderelése…')} {Math.round(progress * 100)}%</span>
-      <progress value={progress} max={1} aria-label={t('Anyaggömb renderelése…')} />
+      <span>{rendering} {Math.round(progress * 100)}%</span>
+      <progress value={progress} max={1} aria-label={rendering} />
     </div>}
-    {renderError && <p className="library-note" role="alert">{t('Az anyaggömb renderelése sikertelen.')}</p>}
+    {renderError && <p className="library-note" role="alert">{t(cube ? 'Az anyagkocka renderelése sikertelen.' : 'Az anyaggömb renderelése sikertelen.')}</p>}
     {ready && <label className="background-slider"><span>{t('Fény iránya')}<span>{light}°</span></span>
       <RangeInput value={light} min={-180} max={180} onChange={event => setLight(Number(event.target.value))} />
     </label>}

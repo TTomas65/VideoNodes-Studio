@@ -3,7 +3,7 @@ import { dataUrl } from './project-archive';
 import { localizedError } from './i18n';
 import { textureCrop, textureMapKeys } from './texture-settings';
 
-function runWorker(image, options, signal, progress) {
+function runWorker(payload, transfer, signal, progress) {
   const worker = new Worker(new URL('./texture-bake-worker.js', import.meta.url), { type: 'module' });
   return new Promise((resolve, reject) => {
     function finish(callback, value) {
@@ -22,7 +22,7 @@ function runWorker(image, options, signal, progress) {
       else if (data.maps) finish(resolve, data.maps);
       else progress(data.progress);
     };
-    worker.postMessage({ bytes: image.data.buffer, size: image.width, options }, [image.data.buffer]);
+    worker.postMessage(payload, transfer);
   });
 }
 
@@ -45,25 +45,43 @@ async function bakePixels(source, options, size, signal, progress) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, crop.x, crop.y, crop.size, crop.size, 0, 0, size, size);
   progress(.10);
-  const maps = await runWorker(ctx.getImageData(0, 0, size, size), options, signal, progress);
-  return { canvas, ctx, maps };
+  const { data } = ctx.getImageData(0, 0, size, size);
+  const maps = await runWorker({ bytes: data.buffer, size, options }, [data.buffer], signal, progress);
+  return { ctx, maps };
 }
 
-export async function bakeTexture(source, options, name, signal, progress) {
-  const size = options.resolution;
-  const { canvas, ctx, maps } = await bakePixels(source, options, size, signal, progress);
+async function encodeTextureMaps(size, ctx, maps, signal, progress) {
   const encoded = {};
   for (const [index, key] of textureMapKeys.entries()) {
     signal.throwIfAborted();
     ctx.putImageData(new ImageData(maps[key], size, size), 0, 0);
     delete maps[key];
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const blob = await new Promise(resolve => ctx.canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw localizedError('A textúratérképek generálása sikertelen.');
     encoded[key] = { src: await dataUrl(blob) };
     progress(.7 + .3 * (index + 1) / textureMapKeys.length);
   }
   signal.throwIfAborted();
-  return { version: 1, name, resolution: size, maps: encoded };
+  return encoded;
+}
+
+export async function bakeTexture(source, options, name, signal, progress) {
+  const size = options.resolution;
+  const { ctx, maps } = await bakePixels(source, options, size, signal, progress);
+  return { version: 1, name, resolution: size, maps: await encodeTextureMaps(size, ctx, maps, signal, progress) };
+}
+
+export async function bakeStudioMaterial(studio, name, resolution = 512) {
+  const signal = new AbortController().signal;
+  const ignoreProgress = () => {};
+  const canvas = Object.assign(document.createElement('canvas'), { width: resolution, height: resolution });
+  const maps = await runWorker({ studio, size: resolution }, [], signal, ignoreProgress);
+  return {
+    version: 1, name, resolution,
+    maps: await encodeTextureMaps(resolution, canvas.getContext('2d'), maps, signal, ignoreProgress),
+    ...(studio.transmission && { optics: { transmission: studio.transmission, ior: 1.53 } }),
+    ...(studio.cutout && { surface: { cutout: true } }),
+  };
 }
 
 export async function bakeTexturePreview(source, options, signal, size = 256) {

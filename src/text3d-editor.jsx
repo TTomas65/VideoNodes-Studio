@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Download, FolderOpen, Layers3, Palette, Repeat2, RotateCcw, SlidersHorizontal, Type, X } from 'lucide-react';
+import { Box, ChevronDown, Download, FolderOpen, Layers3, Palette, Repeat2, RotateCcw, SlidersHorizontal, Type, X } from 'lucide-react';
 import { CaptionContent } from './caption-content';
 import { readTextRuns } from './caption-format';
 import CardTemplateDialog from './card-template-dialog';
@@ -15,14 +15,15 @@ import { Preview } from './preview';
 import { resolutions } from './project';
 import { RangeInput } from './range-input';
 import { makeText3DView } from './text3d-render';
-import { readTextureTarget, textureTargets } from './texture-settings';
+import { readTextureTarget, selectedTextureSurfaces, textureTargets } from './texture-settings';
 import { storeText3DFont } from './text3d-fonts';
 import { Text3DMaterialPanel } from './text3d-material-panel';
 import { Text3DMotionPane } from './text3d-motion-pane';
 import { Text3DStage } from './text3d-stage';
 import { text3DDuration, text3DLineTiming, text3DPhaseRange, text3DPosterTime as poster } from './text3d-motion.js';
-import { alignments3D, bevelProfiles, defaultText3D, defaultText3DPosition, lightRigs3D, linkedTextureDensity, maxText3DLength, maxText3DScale, readText3D, readText3DLines,
-  readText3DShape, recessProfiles, shapePresets3D, surfaces3D } from './text3d-settings';
+import { activeText3DMaterials, alignments3D, bevelProfiles, defaultText3D, defaultText3DPosition, lightRigs3D, linkedTextureDensity,
+  maxText3DLength, maxText3DScale, readText3D, readText3DLines, readText3DShape, readText3DShapePreset, recessProfiles, shapePresets3D,
+  snapshotText3D, surfaces3D, text3DTextureInputs, text3DTextureSettings, withText3DTexturePorts } from './text3d-settings';
 import './text3d.css';
 
 const tabs = { templates: 'Sablonok', motion: 'Mozgás', position: 'Pozíció', shape: '3D formázás' };
@@ -46,6 +47,43 @@ function Slider({ label, min, max, step = 1, unit = '', value, onChange, disable
     <RangeInput aria-label={t(label)} min={min} max={max} step={step} value={value} disabled={disabled}
       onChange={(event) => onChange(Number(event.target.value))} />
   </label>;
+}
+
+function TexturePlacement({ value, onChange }) {
+  const label = useId();
+  const dropdown = useRef(null);
+  const surfaces = Object.entries(textureTargets);
+  const selected = selectedTextureSurfaces(value);
+  const all = selected.length === surfaces.length;
+  const summary = all ? t('Minden felület') : selected.map(part => t(textureTargets[part])).join(', ') || t('Saját 3D anyagok');
+  useEffect(() => {
+    function closeOutside(event) {
+      if (dropdown.current?.open && !dropdown.current.contains(event.target)) dropdown.current.open = false;
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
+  return <div className="field text3d-texture-placement">
+    <span id={label}>{t('Textúra alkalmazása')}</span>
+    <details ref={dropdown} onKeyDown={(event) => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector('summary').focus();
+    }}>
+      <summary aria-labelledby={label}><span title={summary}>{summary}</span><ChevronDown size={13} /></summary>
+      <div className="text3d-placement-menu" role="group" aria-labelledby={label}>
+        <label><input type="checkbox" checked={all} ref={(input) => { if (input) input.indeterminate = !all && selected.length > 0; }}
+          onChange={(event) => onChange(event.target.checked ? 'all' : 'none')} />{t('Minden felület')}</label>
+        {surfaces.map(([part, name]) => <label key={part}>
+          <input type="checkbox" checked={selected.includes(part)} onChange={(event) => onChange(readTextureTarget(
+            event.target.checked ? [...selected, part] : selected.filter(item => item !== part),
+          ))} />{t(name)}
+        </label>)}
+      </div>
+    </details>
+  </div>;
 }
 
 function Presets({ onSelect }) {
@@ -113,7 +151,7 @@ function download(blob, extension) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function Text3DEditor({ id, data, width, settings, background, linkedMaterial, onApply, onClose }) {
+export default function Text3DEditor({ id, data, width, settings, background, linkedMaterials, onApply, onClose }) {
   const dialog = useRef(null);
   const canvas = useRef(null);
   const editor = useRef(null);
@@ -134,6 +172,12 @@ export default function Text3DEditor({ id, data, width, settings, background, li
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState(null);
   const { text, weight, font, fontFile, fontFiles, shape, position, motion, linePresentation } = draft;
+  const inputs = text3DTextureInputs(draft);
+  const activeMaterials = activeText3DMaterials(draft, linkedMaterials);
+  const retainedMaterials = useRef(activeMaterials);
+  if (retainedMaterials.current.length !== activeMaterials.length ||
+      activeMaterials.some((material, index) => material !== retainedMaterials.current[index])) retainedMaterials.current = activeMaterials;
+  const materials = retainedMaterials.current;
   const resolution = resolutions[settings.resolution];
   const viewWidth = Math.round(960 * Math.min(1, resolution.width / resolution.height));
   const viewHeight = Math.round(viewWidth * resolution.height / resolution.width);
@@ -169,7 +213,7 @@ export default function Text3DEditor({ id, data, width, settings, background, li
     setLoading(true);
     setError(null);
     const timer = setTimeout(() => {
-      makeText3DView(geometry, linkedMaterial).then((view) => {
+      makeText3DView(geometry, materials).then((view) => {
         if (active) { setModel(view); setLoading(false); }
         else view.dispose();
       }).catch((issue) => {
@@ -177,7 +221,7 @@ export default function Text3DEditor({ id, data, width, settings, background, li
       });
     }, 75);
     return () => { clearTimeout(timer); active = false; };
-  }, [geometry, linkedMaterial]);
+  }, [geometry, materials]);
   useEffect(() => () => model?.dispose(), [model]);
   useEffect(() => {
     if (!model) return;
@@ -190,6 +234,11 @@ export default function Text3DEditor({ id, data, width, settings, background, li
   }, [model, draft, runs, playback.time, viewWidth, viewHeight]);
 
   const change = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
+  function changeTexture(index, key, value) {
+    if (!index) { change(key, value); return; }
+    setDraft(current => ({ ...current, textureInputs: current.textureInputs.map((input, slot) =>
+      slot === index - 1 ? { ...input, [key]: value } : input) }));
+  }
   function resetPlayback(state) {
     setPreviewPhase(null);
     playback.setPlaying(false);
@@ -303,6 +352,11 @@ export default function Text3DEditor({ id, data, width, settings, background, li
   }
 
   const canExport = model?.glyphCount > 0 && !loading && !exporting && !error;
+  function preparePreset() {
+    const snapshot = snapshotText3D(draft, linkedMaterials);
+    if (library === 'text3d') return snapshot;
+    return { ...shape, ...text3DTextureSettings(snapshot) };
+  }
   return <>{createPortal(<dialog ref={dialog} className="gradient-dialog caption-editor text3d-editor" aria-labelledby={title} data-editor-expanded={editorSize.expanded}
     onClose={onClose} onCancel={(event) => { if (formatEdit) { event.preventDefault(); finishFormat(null); } }}
     onKeyDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
@@ -364,15 +418,23 @@ export default function Text3DEditor({ id, data, width, settings, background, li
             </section>
           </>}
           {tab === 'shape' && <>
-            {linkedMaterial && <section>
-              <h3>{t('Csatlakoztatott textúraanyag')}</h3>
-              <div className="background-summary"><span>{linkedMaterial.name}</span><span>{linkedMaterial.resolution} × {linkedMaterial.resolution}</span></div>
-              <Choice label="Textúra alkalmazása" options={textureTargets} value={readTextureTarget(draft.textureTarget)}
-                onChange={(next) => change('textureTarget', next)} />
-              <Slider label="Bekötött textúra sűrűsége" {...linkedTextureDensity} unit="×"
-                value={draft.textureDensity ?? linkedTextureDensity.initial} disabled={draft.textureTarget === 'none'}
-                onChange={(value) => change('textureDensity', value)} />
-            </section>}
+            {inputs.length > 1 && <p className="caption-timing-note">{t('Közös felületnél a magasabb sorszámú bemenet anyaga jelenik meg.')}</p>}
+            {inputs.map((input, index) => {
+              const linked = linkedMaterials?.[index];
+              const material = linked ?? input.embeddedMaterial;
+              if (!material && inputs.length === 1) return null;
+              const name = t('Anyag {0}', String(index + 1).padStart(2, '0'));
+              return <section key={index} aria-label={name}>
+                <h3>{inputs.length > 1 ? name : t(linked ? 'Csatlakoztatott textúraanyag' : 'Sablonba mentett textúraanyag')}</h3>
+                {material ? <>
+                  <div className="background-summary"><span>{material.name}</span><span>{material.resolution} × {material.resolution}</span></div>
+                  <TexturePlacement value={input.textureTarget} onChange={(next) => changeTexture(index, 'textureTarget', next)} />
+                  <Slider label={linked ? 'Bekötött textúra sűrűsége' : 'Textúra sűrűsége'} {...linkedTextureDensity} unit="×"
+                    value={input.textureDensity ?? linkedTextureDensity.initial} disabled={input.textureTarget === 'none'}
+                    onChange={(value) => changeTexture(index, 'textureDensity', value)} />
+                </> : <p className="library-note">{t('Nincs betöltött textúraanyag.')}</p>}
+              </section>;
+            })}
             <ShapeControls shape={shape} onChange={(next) => change('shape', next)} onLibrary={() => setLibrary('text3d-shape')} />
           </>}
           {tab === 'motion' && <Text3DMotionPane motion={editMotion} presentation={linePresentation} duration={duration} playable={Boolean(text.trim())}
@@ -391,15 +453,15 @@ export default function Text3DEditor({ id, data, width, settings, background, li
   </dialog>, document.body)}
     {library && <CardTemplateDialog node={{ id, type: 'text3d', data: library === 'text3d' ? draft : shape, width: draftWidth }}
       kind={library} icon={library === 'text3d' ? Box : Layers3} title={t(library === 'text3d' ? '3D szövegek' : '3D formázás')}
-      readSettings={library === 'text3d-shape' ? readText3DShape : undefined}
+      prepareSave={preparePreset} readSettings={library === 'text3d-shape' ? readText3DShapePreset : undefined}
       capturePreview={() => canvas.current.toDataURL('image/jpeg', .77)}
       onApply={(state, savedWidth) => {
         if (library === 'text3d') {
           editor.current?.replace(state.text, state.runs, state.alignments, state.lineSpacing);
-          setDraft(state);
+          setDraft(withText3DTexturePorts(state, data.textureInputs?.length ?? 0));
           if (Number.isFinite(savedWidth)) setDraftWidth(savedWidth);
           resetPlayback(state);
-        } else change('shape', state);
+        } else setDraft((current) => withText3DTexturePorts({ ...current, ...state }, current.textureInputs?.length ?? 0));
       }} onClose={() => setLibrary(null)} />}
   </>;
 }

@@ -1,5 +1,6 @@
 export const surfaceGroups3D = {
   metal: 'Fémek', coat: 'Fényezések', glass: 'Üvegek', stone: 'Kövek és lapok', natural: 'Fa és szálas felületek', ceramic: 'Kerámia és vakolat',
+  plastic: 'Műanyagok',
 };
 export const wireGridPatterns = { square: 'Négyszögrács', diamond: 'Rombuszrács', triangle: 'Háromszögrács', hexagon: 'Méhrács' };
 export const defaultWireGrid = { pattern: 'square', density: 12, thickness: 8 };
@@ -15,6 +16,16 @@ export const surfaces3D = {
   brushed: { label: 'Szálcsiszolt acél', group: 'metal', color: '#c4ccd8', metal: .92, roughness: .32, texture: 'brushed' },
   hammered: { label: 'Kalapált bronz', group: 'metal', color: '#b98352', metal: .92, roughness: .34, texture: 'hammered' },
   matteChrome: { label: 'Matt króm', group: 'metal', color: '#c5ced5', metal: 1, roughness: .34 },
+  sandCastAluminium: { label: 'Durva homoköntött alumínium', group: 'metal', color: '#ccd0d1', metal: .94, roughness: .42, pattern: 'sandCastAluminium' },
+  rhombusBrass: { label: 'Oxidált sárgaréz rombuszpanel', group: 'metal', color: '#d3b075', metal: .86, roughness: .42, pattern: 'rhombusMetal' },
+  rhombusCopper: { label: 'Oxidált vörösréz rombuszpanel', group: 'metal', color: '#c38d77', metal: .84, roughness: .40, pattern: 'rhombusMetal' },
+  rhombusSteel: { label: 'Oxidált acél rombuszpanel', group: 'metal', color: '#b7bdc3', metal: .89, roughness: .40, pattern: 'rhombusMetal' },
+  oxidizedSquares: { label: 'Oxidált rozsdamentes acélpanel', group: 'metal', color: '#9b8c81', metal: .84, roughness: .43, pattern: 'oxidizedSquares' },
+  stainlessMosaic: { label: 'Rozsdamentes acél mozaikpanel', group: 'metal', color: '#b9c1c7', metal: .91, roughness: .36, pattern: 'stainlessMosaic' },
+  milledAluminium: { label: 'Körmintás mart alumínium', group: 'metal', color: '#d5d7d4', metal: .98, roughness: .22, pattern: 'milledAluminium' },
+  galvanizedSteel: { label: 'Tűzihorganyzott acél', group: 'metal', color: '#b4b8b7', metal: .9, roughness: .35, pattern: 'galvanizedSteel' },
+  galvanizedZinc: { label: 'Kristályos cinkbevonat', group: 'metal', color: '#c2d4d9', metal: .85, roughness: .42, pattern: 'galvanizedZinc' },
+  castZinc: { label: 'Ipari öntött cink', group: 'metal', color: '#c6cbd0', metal: .92, roughness: .54, pattern: 'castZinc' },
   flakePaint: { label: 'Ibolya csillámfényezés', group: 'coat', color: '#8418ca', highlight: '#f34169', metal: .9, roughness: .41, coat: 1, texture: 'flakes' },
   rouge: { label: 'Rubinvörös akril', group: 'coat', color: '#bd161e', metal: .13, roughness: .145, coat: 1 },
   canyonRed: { label: 'Kanyonvörös metál', group: 'coat', color: '#97343f', metal: .77, roughness: .28, coat: .94, texture: 'flakes' },
@@ -38,7 +49,13 @@ export const surfaces3D = {
   polarMarble: { label: 'Polárfehér márvány', group: 'stone', color: '#f1efeb', roughness: .33, pattern: 'marble', coat: .22 },
   snowGranite: { label: 'Hófehér gránit', group: 'stone', color: '#ecebe6', roughness: .52, pattern: 'granite' },
   polishedStone: { label: 'Szaténfényű antracitkő', group: 'stone', color: '#5d6069', roughness: .29, pattern: 'marble', coat: .55 },
+  darkSoapstone: { label: 'Nyers sötét szappankő', group: 'stone', color: '#737471', roughness: .88, pattern: 'soapstone' },
+  ashLimestone: { label: 'Nyers hamuszürke mészkő', group: 'stone', color: '#d0cec6', roughness: .82, pattern: 'ashLimestone' },
+  ashGranite: { label: 'Csiszolt hamuszürke gránit', group: 'stone', color: '#bcbdb7', roughness: .64, pattern: 'honedGranite' },
+  polishedWhiteGranite: { label: 'Polírozott fehér gránit', group: 'stone', color: '#f0f1ef', roughness: .25, pattern: 'polishedGranite', coat: .40 },
   weave: { label: 'Karbon szövet', group: 'natural', color: '#505c78', metal: .53, roughness: .35, texture: 'weave' },
+  carbonPlain: { label: 'Vászonszövésű karbon', group: 'natural', color: '#53565c', metal: .43, roughness: .23, pattern: 'carbonPlain', coat: 1 },
+  carbonTwill: { label: '3×1 sávolyszövésű karbon', group: 'natural', color: '#555b63', metal: .49, roughness: .20, pattern: 'carbonTwill', coat: 1 },
   smokeCarpet: { label: 'Füstszürke szőnyeg', group: 'natural', color: '#656967', roughness: .96, pattern: 'carpet' },
   lightCork: { label: 'Világos parafa', group: 'natural', color: '#d3c3a7', roughness: .81, pattern: 'cork' },
   stoneCork: { label: 'Mélybarna parafa', group: 'natural', color: '#ad885d', roughness: .83, pattern: 'cork' },
@@ -50,4 +67,8 @@ export const surfaces3D = {
   glazedCeramic: { label: 'Mázas kerámia', group: 'ceramic', color: '#83b2a1', roughness: .28, coat: .91, pattern: 'glaze' },
   clay: { label: 'Égetett agyag', group: 'ceramic', color: '#ce8d6e', roughness: .87, pattern: 'clay' },
   porcelain: { label: 'Pettyes porcelán', group: 'ceramic', color: '#e9e2c9', roughness: .26, coat: .8, pattern: 'glaze' },
+  flutedPolymer: { label: 'Lekerekített bordás műanyag', group: 'plastic', color: '#535b5c', roughness: .42, pattern: 'flutedPolymer' },
+  circlePolymer: { label: 'Körmélyedéses bézs műanyag', group: 'plastic', color: '#d9d4c7', roughness: .62, pattern: 'circlePolymer' },
+  labyrinthPolymer: { label: 'Labirintusdomború grafitműanyag', group: 'plastic', color: '#565754', roughness: .51, pattern: 'labyrinthPolymer' },
+  terrazzoPolymer: { label: 'Fekete-fehér terrazzo műanyag', group: 'plastic', color: '#efeeec', roughness: .57, pattern: 'terrazzoPolymer' },
 };

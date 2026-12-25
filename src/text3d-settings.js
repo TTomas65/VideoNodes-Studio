@@ -4,14 +4,14 @@ import { readCaptionFont } from './caption-fonts.js';
 import { readCaptionAlignments, readCaptionLineSpacing, readTextRuns } from './caption-format';
 import { hexColor } from './background';
 import { defaultWireGrid, surfaces3D, wireGridPatterns, wireGridRanges } from './text3d-surfaces';
-import { readTextureTarget } from './texture-settings';
+import { readTextureMaterial, readTextureTarget, selectedTextureSurfaces, textureMaterialPort, textureTargets } from './texture-settings';
 export { surfaces3D } from './text3d-surfaces';
 
 export const maxText3DLength = 480;
 export const maxText3DScale = 2500;
 export const text3DTextureRange = { min: 20, max: 500, initial: 100 };
 export const linkedTextureDensity = { min: .1, max: 16, step: .05, initial: 1 };
-export const materialParts3D = { face: 'Előlap', edge: 'Perem', side: 'Oldal', back: 'Hátlap' };
+export const materialParts3D = textureTargets;
 export const text3DMaterialFactors = {
   roughness: { label: 'Felületi érdesség', min: .15, max: 2, initial: 1 },
   bump: { label: 'Domborzat erőssége', min: 0, max: 2, initial: .65 },
@@ -172,6 +172,65 @@ export function readText3DShape(value) {
   };
 }
 
+export const text3DTextureInputs = (data) => [data, ...(data.textureInputs ?? [])];
+export const text3DMaterialPort = (index) => index === 0 ? textureMaterialPort : `material-${String(index + 1).padStart(2, '0')}`;
+export const defaultText3DTextureInput = { textureTarget: 'none', textureDensity: 1 };
+
+export function text3DTextureAssignments(inputs, materials) {
+  const surfaces = {};
+  inputs.forEach((input, index) => {
+    if (materials[index]) for (const part of selectedTextureSurfaces(input.textureTarget)) surfaces[part] = index;
+  });
+  return surfaces;
+}
+
+export function activeText3DMaterials(data, linked = data.linkedTextures ?? []) {
+  const inputs = text3DTextureInputs(data);
+  const materials = inputs.map((input, index) => linked[index] ?? input.embeddedMaterial ?? null);
+  const active = new Set(Object.values(text3DTextureAssignments(inputs, materials)));
+  return materials.map((material, index) => active.has(index) ? material : null);
+}
+
+export function withText3DTexturePorts(data, count) {
+  const inputs = data.textureInputs ?? [];
+  return inputs.length >= count ? data : { ...data,
+    textureInputs: Array.from({ length: count }, (_, index) => inputs[index] ?? defaultText3DTextureInput) };
+}
+
+export function snapshotText3D(data, linkedMaterials) {
+  const embed = (input, index) => linkedMaterials?.[index]
+    ? { ...input, embeddedMaterial: linkedMaterials[index] } : input;
+  const first = embed(data, 0);
+  return data.textureInputs?.length ? { ...first, textureInputs: data.textureInputs.map((input, index) => embed(input, index + 1)) } : first;
+}
+
+function readTextureInput(value, fallback = 'all') {
+  return {
+    textureTarget: readTextureTarget(value?.textureTarget ?? fallback),
+    textureDensity: numeric(value?.textureDensity, linkedTextureDensity.min, linkedTextureDensity.max, linkedTextureDensity.initial),
+    ...(value?.embeddedMaterial && { embeddedMaterial: readTextureMaterial(value.embeddedMaterial) }),
+  };
+}
+
+function readText3DTexture(value) {
+  return { ...readTextureInput(value), ...(Array.isArray(value.textureInputs) && value.textureInputs.length > 0 && {
+    textureInputs: value.textureInputs.map(input => readTextureInput(input, 'none')),
+  }) };
+}
+
+export function text3DTextureSettings(data) {
+  const { embeddedMaterial, textureTarget, textureDensity, textureInputs } = data;
+  return embeddedMaterial || (Array.isArray(textureInputs) && textureInputs.some(input => input?.embeddedMaterial))
+    ? { embeddedMaterial, textureTarget, textureDensity, textureInputs } : {};
+}
+
+export function readText3DShapePreset(value) {
+  const texture = text3DTextureSettings(value);
+  return { shape: readText3DShape(value), ...(Object.keys(texture).length && {
+    embeddedMaterial: undefined, textureInputs: undefined, ...readText3DTexture(texture),
+  }) };
+}
+
 export function readText3D(value = {}) {
   const { position: p = {}, motion: m = defaultText3DMotion, lighting } = value;
   const text = typeof value.text === 'string' ? value.text.replace(/\r\n?/g, '\n').slice(0, maxText3DLength) : defaultText3D.text;
@@ -202,8 +261,7 @@ export function readText3D(value = {}) {
     ...(lighting && { lighting: { key: readText3DLight(lighting.key), rim: readText3DLight(lighting.rim),
       studio: { ...readText3DLight(lighting.studio), directed: lighting.studio?.directed === true } } }),
     shadow: readText3DShadow(value.shadow),
-    textureTarget: readTextureTarget(value.textureTarget),
-    textureDensity: numeric(value.textureDensity, linkedTextureDensity.min, linkedTextureDensity.max, linkedTextureDensity.initial),
+    ...readText3DTexture(value),
     shape: readText3DShape(value.shape),
     motion: {
       entrance: motionIds.has(m?.entrance) ? m.entrance : defaultText3DMotion.entrance,

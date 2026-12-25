@@ -12,10 +12,10 @@ import { languages, message, t, translationFor } from './i18n.js';
 import { defaultAiImage, readAiImageSettings, selectedAiImage } from './ai-image-settings';
 import { defaultLayerEditor, layerPort, makeLayerComposition, readLayerEditor } from './layer-composition';
 import { defaultMediaMotion, makeMediaMotionComposition, readMediaMotion } from './media-motion';
-import { defaultText3D, readText3D } from './text3d-settings';
+import { defaultText3D, readText3D, text3DMaterialPort, text3DTextureInputs } from './text3d-settings';
 import { defaultRibbonText, readRibbonText } from './ribbon-text-settings';
 import { defaultHtml, htmlPorts, readHtml } from './html-settings';
-import { defaultTexture, readTextureGenerator, textureImagePort, textureMaterialPort } from './texture-settings';
+import { defaultTexture, readTextureGenerator, textureImagePort } from './texture-settings';
 import starter from '../backups/starter.json';
 
 export const resolutions = {
@@ -171,7 +171,8 @@ export function canConnect({ source, target, targetHandle = null }, nodes, edges
   const to = nodes.find((node) => node.id === target);
   if (!from || !to || edges.some((edge) => edge.target === target && (edge.targetHandle ?? null) === targetHandle)) return false;
   if (targetHandle === textureImagePort) return from.type === 'aiImage' && to.type === 'texture';
-  if (targetHandle === textureMaterialPort) return from.type === 'texture' && to.type === 'text3d';
+  if (from.type === 'texture') return to.type === 'text3d' &&
+    text3DTextureInputs(to.data).some((_, index) => text3DMaterialPort(index) === targetHandle);
   const kind = isText3DCard(from.type) ? 'text3d' : from.type;
   if (to.type === 'html') return htmlPorts.some(port => port.id === targetHandle && port.types.includes(kind));
   if (to.type === 'layerEditor') {
@@ -237,20 +238,25 @@ export function backgroundFromSource(source, nodes, edges) {
 
 export const linkedBackground = (target, nodes, edges) => backgroundFromSource(upstream(target, nodes, edges, backgroundPort), nodes, edges);
 
-export function linkedTexture(target, nodes, edges) {
-  const source = upstream(target, nodes, edges, textureMaterialPort);
-  return source?.type === 'texture' ? source.data.material : null;
+export function linkedTextures(target, data, nodes, edges) {
+  return text3DTextureInputs(data).map((_, index) => {
+    const source = upstream(target, nodes, edges, text3DMaterialPort(index));
+    return source?.type === 'texture' ? source.data.material : null;
+  });
 }
 
 const linkedTextSettings = new WeakMap();
 export function sourceSettings(node, nodes, edges) {
-  if (node.type !== 'text3d' || node.data.textureTarget === 'none') return node.data;
-  const material = linkedTexture(node.id, nodes, edges);
-  if (!material) return node.data;
-  let variants = linkedTextSettings.get(node.data);
-  if (!variants) linkedTextSettings.set(node.data, variants = new WeakMap());
-  if (!variants.has(material)) variants.set(material, { ...node.data, linkedTexture: material });
-  return variants.get(material);
+  if (node.type !== 'text3d') return node.data;
+  const inputs = text3DTextureInputs(node.data);
+  const linked = linkedTextures(node.id, node.data, nodes, edges).map((material, index) =>
+    inputs[index].textureTarget === 'none' ? null : material);
+  if (!linked.some(Boolean)) return node.data;
+  const prior = linkedTextSettings.get(node.data);
+  if (prior?.linkedTextures.every((material, index) => material === linked[index])) return prior;
+  const settings = { ...node.data, linkedTextures: linked };
+  linkedTextSettings.set(node.data, settings);
+  return settings;
 }
 
 export function layerConnections(id, nodes, edges) {
@@ -365,7 +371,9 @@ export function editorSignalEdges(editorId, composition, edges) {
       if (clip.disabled) continue;
       if (clip.port) include(id, clip.port);
       if (clip.composition) collect(clip.sourceId, clip.composition.layers);
-      if (clip.kind === 'text3d' && clip.data?.linkedTexture) include(clip.sourceId, textureMaterialPort);
+      if (clip.kind === 'text3d') clip.data?.linkedTextures?.forEach((material, index) => {
+        if (material) include(clip.sourceId, text3DMaterialPort(index));
+      });
       if ((clip.kind === 'text' || isText3DCard(clip.kind)) && clip.background) include(clip.sourceId, backgroundPort);
       backgroundSignalEdges(clip.backgroundId, clip.background, include);
     }

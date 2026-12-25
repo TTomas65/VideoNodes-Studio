@@ -19,10 +19,11 @@
 }
 .texture-source-pane { border-right: 1px solid #ffffff19; }
 .texture-source-pane h3 { margin: 0 0 12px; }
-.texture-result-heading, .texture-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.texture-result-heading, .texture-result-actions, .texture-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .texture-result-heading { justify-content: space-between; margin-bottom: 12px; }
 .texture-result-heading strong { display: block; overflow-wrap: anywhere; }
 .texture-result-heading small { display: block; margin-top: 3px; color: #b0baca; }
+.texture-result-actions .select-field { width: auto; }
 .texture-source-actions { margin-top: 12px; }
 .texture-source, .texture-crop-image {
   display: grid;

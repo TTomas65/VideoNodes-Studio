@@ -51,8 +51,8 @@ export function makeText3DShadow() {
     }
     const material = object.material[group.materialIndex];
     const { wireMask, wireMatrix, wireCutoff } = projection.uniforms;
-    const map = material.userData.wireGrid ? material.map : null;
-    if (wireMask.value === map) return;
+    const map = material.alphaTest > 0 ? material.map : null;
+    if (wireMask.value === map && wireCutoff.value === (map ? material.alphaTest : 0)) return;
     wireMask.value = map;
     if (map) wireMatrix.value.copy(map.matrix);
     wireCutoff.value = map ? material.alphaTest : 0;

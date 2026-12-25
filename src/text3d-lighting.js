@@ -1,5 +1,6 @@
 import { Color, Euler, MathUtils, Matrix3, Matrix4, ShaderChunk } from 'three';
 import { attachGrainSweep } from './text3d-grains';
+import { attachGlassFinish } from './glass-rendering';
 
 const studioRotation = new Euler(0, 0, 0, 'YXZ');
 const studioMatrix = new Matrix4();
@@ -27,15 +28,15 @@ float studioAmount(vec3 direction) {
   .replace('return envMapColor.rgb * envMapIntensity;',
     'return envMapColor.rgb * envMapIntensity * studioAmount(reflectVec);');
 
-export function attachStudioLight(material, row = -1) {
+export function attachStudioLight(material, row = -1, rear = false) {
   if (material.userData.wireGrid) {
     material.onBeforeCompile = (shader) => attachGrainSweep(shader, row);
     return;
   }
-  const glass = material.transparent;
+  const glass = material.userData.glassFinish;
   const tint = material.userData.highlight;
   const highlight = tint && new Color(tint).convertSRGBToLinear();
-  material.customProgramCacheKey = () => `studio-${glass ? 'glass' : highlight ? 'paint' : 'solid'}`;
+  material.customProgramCacheKey = () => `studio-${rear ? 'glass-rear' : glass ? 'glass' : highlight ? 'paint' : 'solid'}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, studioUniforms);
     attachGrainSweep(shader, row);
@@ -50,13 +51,7 @@ export function attachStudioLight(material, row = -1) {
         #include <lights_physical_fragment>
       `);
     }
-    if (glass) {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', /* glsl */`
-        float glassFresnel = pow(1.0 - clamp(abs(dot( normal, geometry.viewDir )), 0.0, 1.0), 2.5);
-        diffuseColor.a = mix(diffuseColor.a, 0.94, glassFresnel);
-        #include <output_fragment>
-      `);
-    }
+    if (glass) attachGlassFinish(shader, { rear, studio: true });
   };
 }
 

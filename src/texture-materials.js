@@ -75,14 +75,22 @@ export function pbrMaps({ baseColor, normal, packed, surface }) {
 
 export function pbrOptics({ optics = defaultTextureOptics }, thickness = 1.2) {
   const { transmission, ior } = optics;
-  return { transmission, ior, thickness };
+  return { transmission, ior, thickness, premultipliedAlpha: transmission > 0 };
 }
 
 export function setTextureSurface(material, surface = defaultTextureSurface, roughness = 1, relief = 1) {
-  material.roughness = roughness * surface.roughness;
-  material.metalness = surface.metalness * (1 - material.transmission);
+  const { transmission } = material;
+  material.roughness = roughness * surface.roughness * (1 - .45 * transmission);
+  material.metalness = surface.metalness * (1 - transmission);
   material.aoMapIntensity = surface.occlusion;
-  material.normalScale.setScalar(relief * surface.relief * (surface.invert ? -1 : 1));
+  material.normalScale.setScalar(relief * surface.relief * (surface.invert ? -1 : 1) * (1 - .25 * transmission));
+  material.clearcoat = .95 * transmission;
+  material.clearcoatRoughness = .055;
+  const cutoff = surface.cutout ? .5 : 0;
+  if (material.alphaTest !== cutoff) {
+    material.alphaTest = cutoff;
+    material.needsUpdate = true;
+  }
 }
 
 export function materialMaps(material) {

@@ -12,6 +12,14 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ## Version history
 
+### 0.46 Beta — 2026-12-25
+
+- Added 39 procedural PBR presets to the new **VideoNodes Studio · Factory materials** collection below the Caldera collection. The new materials include perforated steel, open wire meshes, crushed crystal glass, carbon fiber, fabric, wood, and ceramic tiles.
+- Added a rotatable pedestal cube to the Texture Generator alongside the sphere. Both shapes support live preview and the high-resolution studio render. Glass now shows sharper studio reflections and visible rear contours on both preview shapes and on 3D lettering, including lettering with connected glass materials.
+- Added more built-in finishes to **3D Texts**, including patterned metals, stone, plastics, and carbon fiber.
+- Added numbered material inputs to **3D Texts**. Use **+** to add inputs, then choose any combination of front, edge, side, and back surfaces and set the pattern density for each input. When two materials share a surface, the higher-numbered input takes priority.
+- 3D text and styling presets can now embed the connected material maps, surface selections, and densities. The saved look can be restored without connecting the original Texture Generator cards.
+
 ### 0.45 Beta — 2026-12-24
 
 - Added the [Texture Generator](#texture-generator). Create six PBR maps from an uploaded image or a connected AI image, save and reload portable materials, or choose from 24 bundled Caldera materials.
@@ -117,15 +125,15 @@ Use the **3D Texts** card to create extruded titles with independent entrance, m
 
 ## Texture Generator
 
-The **Texture Generator** card builds a PBR material from a local PNG, JPEG, or WebP image, or from the selected output of an **AI Image Generation** card. Choose a square patch, select a material type, and adjust lighting removal, seamless tiling, relief, roughness, metallic response, and occlusion. Generation runs in a browser worker. Rotate the material sphere on its pedestal and change the light direction to inspect the finish.
+The **Texture Generator** card builds a PBR material from a local PNG, JPEG, or WebP image, or from the selected output of an **AI Image Generation** card. Choose a square patch, select a material type, and adjust lighting removal, seamless tiling, relief, roughness, metallic response, and occlusion. Generation runs in a browser worker. Choose the sphere or the edge-standing cube, rotate it on its pedestal, and change the light direction to inspect the finish.
 
-The pedestal updates while editing. Click **Material sphere** for a higher-resolution studio render. It uses multiple samples to smooth edges and soften shadows, and shows its progress below the preview. Choose the **Glass** profile to generate a transmissive material, or adjust **Light transmission**, **Index of refraction**, and **Texture contrast** on a loaded material. The studio backdrop shows how light bends through the sphere.
+The pedestal updates while editing. Click **Material sphere** or **Material cube** for a higher-resolution studio render. It uses multiple samples to smooth edges and soften shadows, and shows its progress below the preview. Choose the **Glass** profile to generate a transmissive material, or adjust **Light transmission**, **Index of refraction**, and **Texture contrast** on a loaded material. The studio backdrop makes refraction visible through both preview shapes.
 
 Image-based materials use fast worker-generated preview maps while you move the sliders. Applying or saving generates six 8-bit PNG maps at the chosen resolution, up to 2048 × 2048. Base color uses sRGB. Normal (OpenGL +Y), height, roughness, metallic, and ambient occlusion hold data values. Download any generated map individually, or save the source image, material settings, and embedded maps as a version 1 `.texture.videonodes.json` file. Projects also preserve the material and graph connections.
 
-Open **Save and load materials** to browse the 24 Caldera factory materials and your own saved materials. The factory library uses the studio thumbnails and six original 768 × 768 browser maps from [Caldera 1.0](https://github.com/gokayfem/caldera/releases/tag/v1.0.0). The app loads the maps for the selected material and embeds them as PNGs in project and material saves. Caldera assets are provided by gokayfem under the [MIT License](public/licenses/caldera.txt).
+Open **Save and load materials** to browse 24 Caldera materials, 39 VideoNodes Studio materials, and your own saves. The Studio collection generates six 512 × 512 PBR maps when you load a material. The Caldera collection uses the studio thumbnails and original 768 × 768 maps. The app embeds loaded maps as PNGs in project and material saves. Caldera assets are provided by gokayfem. [Caldera 1.0](https://github.com/gokayfem/caldera/releases/tag/v1.0.0) · [MIT License](public/licenses/caldera.txt)
 
-Connect **Material** to the **3D Texts** card and choose which surfaces use it under **3D styling**. **Connected texture density** controls the number of repeats of the incoming pattern over the letters and is saved with the text card. The renderer uses base color, normal, roughness, metallic, and ambient occlusion along with the material's optical settings. The height map is available as a separate export.
+Connect the Texture Generator's **Material** output to **Material 01** on the **3D Texts** card. Use **+** for additional material inputs. Under **3D styling**, choose the surfaces and density for each material. The renderer uses base color, normal, roughness, metallic, and ambient occlusion along with the material's optical settings. The height map is available as a separate export. Saved 3D text presets embed connected materials for reuse in other projects.
 
 ## 3D Ribbon Text
 

@@ -3,7 +3,7 @@ import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEf
 import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, NodeResizeControl, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { FileCode2, Box, Clapperboard, Cog, Download, Eye, FastForward, Image, Images, Layers3, Library, Maximize, Music2, Pause, Play, Plus, Repeat2, RotateCcw, Settings2, Shuffle, Sparkles, Spline, Trash2, Type, X } from 'lucide-react';
-import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, isText3DCard, label, layerConnections, linkedBackground, linkedTexture, minCardWidths, outgoingRender, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, sourceSettings, transitionPort, upstream } from './project';
+import { audioPort, backgroundFromSource, backgroundImagePort, backgroundPort, cardMaxWidth, cardWidths, defaults, editorComposition, editorSignalEdges, formats, isCompositionCard, isText3DCard, label, layerConnections, linkedBackground, linkedTextures, minCardWidths, outgoingRender, qualities, readTextSettings, renderSignature, sameRenderSignature, renderSignalEdges, renderSources, resolutions, scenePort, sourceSettings, transitionPort, upstream } from './project';
 import { audioSeconds } from './audio';
 import { BackgroundFields } from './background-node';
 import { BackgroundLibraryDialog } from './background-library-dialog';
@@ -27,14 +27,14 @@ import { CapabilityWarning } from './system-diagnostics';
 import { selectedAiImage } from './ai-image-settings';
 import { layerPort } from './layer-composition';
 import { mediaMotionEffects } from './media-motion';
-import { maxText3DLength, surfaces3D } from './text3d-settings';
+import { defaultText3DTextureInput, maxText3DLength, snapshotText3D, surfaces3D, text3DMaterialPort, text3DTextureInputs } from './text3d-settings';
 import { text3DDuration } from './text3d-motion.js';
 import { fontName } from './caption-fonts';
 
 import { HtmlActions } from './html-editor';
 import { htmlPorts } from './html-settings';
 import { maxRibbonTextLength, ribbonPreset, ribbonPresets, ribbonTextDuration } from './ribbon-text-settings';
-import { textureImagePort, textureMaterialPort } from './texture-settings';
+import { textureImagePort } from './texture-settings';
 
 const TransitionDialog = lazy(() => import('./transition-dialog'));
 const CaptionEditor = lazy(() => import('./caption-editor'));
@@ -99,6 +99,7 @@ function Card({ id, type, selected, children, input, output, ports, videoFormat,
         ? <TextureLibraryDialog node={node} onApply={(data, width) => applyCardTemplate(id, data, width)}
           onClose={() => setTemplatesOpen(false)} />
         : <CardTemplateDialog node={node} icon={typeIcons[type]}
+          prepareSave={type === 'text3d' ? () => snapshotText3D(node.data, linkedTextures(id, node.data, nodes, edges)) : undefined}
           onApply={(data, width) => applyCardTemplate(id, data, width)} onClose={() => setTemplatesOpen(false)} />}</Suspense>)}
     {ports ? ports(inputPort, outputPort) : <div className="port-row">
       {inputName ? inputPort(inputHandle, inputName) : <span />}
@@ -200,8 +201,14 @@ function Text3DNode({ id, data, selected, width }) {
   const showing = editing || previewOpen;
   const renderer = showing ? outgoingRender(id, nodes, edges) : null;
   const background = showing ? linkedBackground(id, nodes, edges) ?? linkedBackground(renderer?.id, nodes, edges) : undefined;
-  const material = linkedTexture(id, nodes, edges);
-  const materialEnabled = material && data.textureTarget !== 'none';
+  const inputs = text3DTextureInputs(data);
+  const materials = linkedTextures(id, data, nodes, edges);
+  const names = inputs.flatMap((input, index) => {
+    const material = materials[index] ?? input.embeddedMaterial;
+    return material && input.textureTarget !== 'none' ? [material.name] : [];
+  });
+  const updateInternals = useUpdateNodeInternals();
+  useLayoutEffect(() => { updateInternals(id); }, [id, inputs.length, updateInternals]);
   function setText(text) {
     updateNode(id, 'runs', rebaseTextRuns(data.text, text, data.runs));
     updateNode(id, 'alignments', rebaseCaptionAlignments(data.text, text, data.alignments));
@@ -210,12 +217,16 @@ function Text3DNode({ id, data, selected, width }) {
   }
   return <Card id={id} type="text3d" selected={selected} output={t('3D szöveg')} ports={(input, output) => <>
     <div className="port-row">{input(backgroundPort, t('Háttér'))}{output}</div>
-    <div className="port-row">{input(textureMaterialPort, t('Anyag'), Position.Left, 'port-transition')}</div>
+    {inputs.map((_, index) => <div className="port-row" key={text3DMaterialPort(index)}>
+      {input(text3DMaterialPort(index), t('Anyag {0}', String(index + 1).padStart(2, '0')), Position.Left, 'port-transition')}
+    </div>)}
+    <PortAdder label={t('Anyagbemenet hozzáadása')} onClick={() =>
+      updateNode(id, 'textureInputs', [...(data.textureInputs ?? []), defaultText3DTextureInput])} />
   </>}>
     <label className="field">{t('Szöveg')}<textarea rows={2} maxLength={maxText3DLength} value={data.text}
       onChange={(event) => setText(event.target.value.replace(/\r\n?/g, '\n'))} /></label>
     <div className="background-summary">
-      <span>{data.fontFile?.name ?? fontName(data.font)} · {materialEnabled ? material.name : t(surfaces3D[data.shape.face].label)}</span>
+      <span title={names.join(' · ')}>{data.fontFile?.name ?? fontName(data.font)} · {names.join(' · ') || t(surfaces3D[data.shape.face].label)}</span>
       <span>{t('{0} mp', formatNumber(text3DDuration(data), { maximumFractionDigits: 2 }))}</span>
     </div>
     <div className="node-dialog-actions">
@@ -229,7 +240,7 @@ function Text3DNode({ id, data, selected, width }) {
     {previewOpen && <Suspense fallback={null}><Text3DPreview id={id} data={sourceSettings({ id, type: 'text3d', data }, nodes, edges)} settings={renderer?.data ?? defaults.render}
       background={background} onClose={() => setPreviewOpen(false)} /></Suspense>}
     {editing && <Suspense fallback={null}><Text3DEditor id={id} data={data} width={width ?? cardWidths.text3d} settings={renderer?.data ?? defaults.render}
-      background={background} linkedMaterial={material} onApply={(state, nextWidth) => applyCardTemplate(id, state, nextWidth)} onClose={() => closeNodeEditor(id)} /></Suspense>}
+      background={background} linkedMaterials={materials} onApply={(state, nextWidth) => applyCardTemplate(id, state, nextWidth)} onClose={() => closeNodeEditor(id)} /></Suspense>}
   </Card>;
 }
 

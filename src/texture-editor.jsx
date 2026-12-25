@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Download, FolderOpen, Layers3, Sparkles, Upload, X } from 'lucide-react';
+import { Box, Circle, Download, FolderOpen, Layers3, Sparkles, Upload, X } from 'lucide-react';
 import { formatNumber, t } from './i18n';
 import { prepareImage } from './background';
 import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
@@ -43,20 +43,32 @@ function SourceCrop({ image, settings, onFile }) {
 }
 
 function MaterialResult({ material, image, live, name, bake, surface, optics, liveFrame, renderRequest, activeMap, onSelect, onRender }) {
+  const [shape, setShape] = useState('sphere');
   if (!material && !image) return <div className="texture-empty"><Layers3 size={28} /><p>{t('Itt jelennek meg az elkészült textúratérképek.')}</p></div>;
   const fileName = (material?.name ?? '').replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 64) || 'material';
+  const cube = shape === 'cube';
   return <>
     <div className="texture-result-heading">
       <div><strong>{name || material?.name || t('Textúraanyag')}</strong>
         <small>{live ? t('Élő előnézet') : material && `${material.resolution} × ${material.resolution} · PNG`}</small></div>
-      <button className="button" type="button" onClick={onRender} title={t('Anyaggömb renderelése stúdióminőségben')}>
-        <Box size={15} />{t('Anyaggömb')}
-      </button>
+      <div className="texture-result-actions">
+        <Select aria-label={t('Előnézeti alakzat')} value={shape} onChange={(event) => {
+          setShape(event.target.value);
+          onSelect('sample');
+        }}>
+          <option value="sphere">{t('Gömb')}</option>
+          <option value="cube">{t('Kocka')}</option>
+        </Select>
+        <button className="button" type="button" onClick={onRender}
+          title={t(cube ? 'Anyagkocka renderelése stúdióminőségben' : 'Anyaggömb renderelése stúdióminőségben')}>
+          {cube ? <Box size={15} /> : <Circle size={15} />}{t(cube ? 'Anyagkocka' : 'Anyaggömb')}
+        </button>
+      </div>
     </div>
     <TexturePreview material={material} source={image} live={live} liveMaps={liveFrame?.maps} bake={bake} surface={surface}
-      optics={optics} renderRequest={renderRequest} hidden={activeMap !== 'sphere'} />
+      optics={optics} shape={shape} renderRequest={renderRequest} hidden={activeMap !== 'sample'} />
     {liveFrame?.error && <small className="library-note" role="alert">{t(liveFrame.error)}</small>}
-    {material && activeMap !== 'sphere' &&
+    {material && activeMap !== 'sample' &&
       <img className="texture-result-map" alt={t(textureMapNames[activeMap])} src={material.maps[activeMap].src} />}
     {material && <div className="texture-map-list">
       {Object.entries(textureMapNames).map(([key, title]) => <div className="texture-map-card" key={key}>
@@ -81,7 +93,7 @@ export default function TextureEditor({ id, data, linkedImage, width, onApply, o
   const editorSize = useEditorSize();
   const [draft, setDraft] = useState(data);
   const [name, setName] = useState(data.material?.name ?? '');
-  const [activeMap, setActiveMap] = useState('sphere');
+  const [activeMap, setActiveMap] = useState('sample');
   const [library, setLibrary] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -133,7 +145,7 @@ export default function TextureEditor({ id, data, linkedImage, width, onApply, o
     setOptics(next.material?.optics ?? defaultTextureOptics);
     setColorContrast(next.material?.surface?.colorContrast ?? 1);
     setChanged(false);
-    setActiveMap('sphere');
+    setActiveMap('sample');
     setError(null);
   }
 
@@ -159,7 +171,7 @@ export default function TextureEditor({ id, data, linkedImage, width, onApply, o
         setDraft(result);
         setName(title);
         setChanged(false);
-        setActiveMap('sphere');
+        setActiveMap('sample');
         return result;
       }
     } catch (issue) {
@@ -212,7 +224,7 @@ export default function TextureEditor({ id, data, linkedImage, width, onApply, o
       <section className="texture-result-pane" aria-label={t('Textúratérképek')}>
         <MaterialResult material={material} name={name} image={image} live={live} liveFrame={liveFrame} bake={bake}
           surface={surface} optics={optics} activeMap={activeMap} onSelect={setActiveMap} renderRequest={renderRequest}
-          onRender={() => { setActiveMap('sphere'); setRenderRequest(value => value + 1); }} />
+          onRender={() => { setActiveMap('sample'); setRenderRequest(value => value + 1); }} />
       </section>
       <div className="gradient-controls texture-controls">
         <section>

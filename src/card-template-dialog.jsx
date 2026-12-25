@@ -23,7 +23,7 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
   const refresh = () => setRevision((value) => value + 1);
-  const bundled = catalog?.entries ?? entries.filter((entry) => entry.source === 'bundled');
+  const sections = catalog?.sections ?? [{ title: 'Beépített sablonok', entries: entries.filter((entry) => entry.source === 'bundled') }];
   const saved = entries.filter((entry) => entry.source !== 'bundled');
 
   useEffect(() => { dialog.current.showModal(); }, []);
@@ -103,10 +103,10 @@ export default function CardTemplateDialog({ node, icon: Icon, kind = node.type,
       <button type="button" className="icon-button" aria-label={t('Sablonválasztó bezárása')} onClick={() => dialog.current.close()}><X size={18} /></button>
     </header>
     <div className="library-dialog-body">
-      {bundled.length > 0 && <section>
-        <h3>{t(catalog?.title ?? 'Beépített sablonok')}</h3>
-        <div className="backup-grid">{bundled.map(tile)}</div>
-      </section>}
+      {sections.filter(({ entries }) => entries.length > 0).map(({ title, entries }) => <section key={title}>
+        <h3>{t(title)}</h3>
+        <div className="backup-grid">{entries.map(tile)}</div>
+      </section>)}
       <section aria-busy={loading}>
         <h3>{t('Saját sablonok')}</h3>
         <LibraryImport kinds={[kind]} onRefresh={refresh} />

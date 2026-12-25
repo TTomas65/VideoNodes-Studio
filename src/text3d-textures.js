@@ -93,7 +93,147 @@ function timber(x, y, oak) {
   return [tone, .11 * rings + .12 * fibers + .12 * seam];
 }
 
+function stoneStrata(x, y, limestone) {
+  const ripple = y * 5 + .32 * grain(x, y, 4, 7) + .09 * grain(x, y, 9, 20);
+  const layers = Math.sin(tau * ripple);
+  const body = cloud(x, y);
+  const fine = grain(x, y, 83, 106) * .68 + grit(x, y) * .32;
+  const pit = grout(grain(x, y, 31, 56) * .55 + fine * .45 - .58, .25);
+  return limestone
+    ? [.70 + .29 * body + .05 * layers - .36 * pit, .19 * body + .058 * layers - .46 * pit + .12 * fine]
+    : [.62 + .25 * body + .13 * layers + .08 * fine, .20 * body + .12 * layers - .20 * pit + .15 * fine];
+}
+
+function circularGrid(x, y, columns, rows) {
+  const v = y * rows;
+  const row = Math.floor(v + .5);
+  const u = x * columns + (row & 1) * .5;
+  return Math.hypot(u - Math.round(u), (v - row) * .86);
+}
+
+function chips(x, y, count) {
+  const u = x * count, v = y * count;
+  const column = wrap(Math.floor(u), count), row = wrap(Math.floor(v), count);
+  const seed = hash(column + 75, row);
+  const angle = tau * hash(column, row + 83);
+  const a = fract(u) - .34 - .32 * hash(column, row), b = fract(v) - .34 - .32 * hash(row + 5, column);
+  const dx = a * Math.cos(angle) - b * Math.sin(angle), dy = a * Math.sin(angle) + b * Math.cos(angle);
+  const radius = .045 + .26 * seed * seed;
+  const edge = Math.max(dx * 1.15 + dy * .4, -dx + dy * .7, -dy) * (1.22 + .24 * seed);
+  return (1 - grout(edge - radius * .77, .035)) * seed;
+}
+
+function metalPanel(x, y, rhombus, dark) {
+  const across = rhombus ? 16 : dark ? 13 : 26;
+  const down = rhombus ? 23 : across;
+  const u = x * across;
+  const column = Math.floor(u);
+  const a = fract(u);
+  const slope = column & 1 ? a : 1 - a;
+  const v = y * down + (rhombus ? .48 * slope : 0);
+  const row = Math.floor(v);
+  const b = fract(v);
+  const seed = hash(wrap(column, across), wrap(row, down));
+  const tilt = hash(wrap(column, across) + 27, wrap(row, down));
+  const seam = grout(Math.min(a, 1 - a, b, 1 - b), rhombus ? .082 : .061);
+  const oxide = grain(x, y, 41) * .7 + cloud(x, y) * .3;
+  const brushed = grain(x, y, 105, 18);
+  const tone = .18 + seam * (.28 + .36 * seed + .12 * oxide + .10 * brushed);
+  const height = seam * (.19 + .56 * seed + (b - .5) * (tilt - .5) * .48 + .065 * brushed);
+  return [dark ? [tone * (1.02 + .12 * oxide), tone * 1.02, tone * (.94 + .24 * tilt)] : tone, height];
+}
+
+function spangle(x, y) {
+  const count = 38;
+  const u = x * count, v = y * count;
+  const i = Math.floor(u), j = Math.floor(v);
+  let distance = Infinity, tint = 0, radial = 0;
+  for (let row = j - 1; row <= j + 1; row++) {
+    for (let column = i - 1; column <= i + 1; column++) {
+      const a = wrap(column, count), b = wrap(row, count);
+      const dx = u - column - .16 - .68 * hash(a, b + 32);
+      const dy = v - row - .16 - .68 * hash(a + 53, b);
+      const d = dx * dx + dy * dy;
+      if (d >= distance) continue;
+      distance = d;
+      tint = hash(a, b);
+      radial = Math.cos(7 * Math.atan2(dy, dx) + tint * tau) * Math.min(1, d * 18);
+    }
+  }
+  return [.48 + .38 * tint + .08 * radial, .045 * tint + .011 * radial];
+}
+
+function granitic(x, y, polished) {
+  const grainSize = polished ? 119 : 87;
+  const grains = grain(x, y, grainSize) * .78 + grit(x, y) * .22;
+  const speck = grout(grains - (polished ? .46 : .54), .24);
+  return [(.72 + .26 * grit(x, y)) * (1 - (polished ? .69 : .43) * speck), polished ? .048 * grains : .23 * grains];
+}
+
+function carbon(x, y, twill) {
+  const strands = twill ? 28 : 20;
+  const u = x * strands, v = y * strands;
+  const i = Math.floor(u), j = Math.floor(v);
+  const horizontal = twill ? (i + j) % 4 < 3 : (i + j) % 2 === 0;
+  const center = fract(horizontal ? v : u);
+  const fiber = fract((horizontal ? v : u) * 5);
+  const shoulder = Math.sin(Math.PI * center);
+  const warp = grain(x, y, 7);
+  const sheen = shoulder * (.83 + .17 * Math.cos(tau * fiber));
+  return [.20 + sheen * (horizontal ? .64 : .34) + .04 * warp, .25 * shoulder + .026 * Math.cos(tau * fiber)];
+}
+
 const patterns = {
+  soapstone: (x, y) => stoneStrata(x, y, false),
+  ashLimestone: (x, y) => stoneStrata(x, y, true),
+  flutedPolymer: (x, y) => {
+    const rib = (.5 + .5 * Math.cos(tau * y * 25)) ** .68;
+    return [.61 + .33 * rib + .06 * grain(x, y, 56), .58 * rib];
+  },
+  circlePolymer: (x, y) => {
+    const recess = 1 - grout(circularGrid(x, y, 25, 30) - .19, .145);
+    return [.94 - .29 * recess + .06 * cloud(x, y), -.66 * recess];
+  },
+  labyrinthPolymer: (x, y) => {
+    const field = 3.8 * grain(x, y, 6, 6) + .55 * grain(x, y, 13, 12) + .11 * grain(x, y, 24);
+    const ridge = (.5 + .5 * Math.cos(tau * field)) ** .66;
+    return [.59 + .34 * ridge + .06 * cloud(x, y), .61 * ridge];
+  },
+  terrazzoPolymer: (x, y) => {
+    const large = chips(x, y, 20);
+    const small = chips(x + .37, y + .17, 47) * .77;
+    const speckle = grout(Math.max(large, small) - .42, .24);
+    return [.96 - .88 * speckle - .09 * grit(x, y), .10 * grit(x, y) - .10 * speckle];
+  },
+  sandCastAluminium: (x, y) => {
+    const pits = grout(.65 * grain(x, y, 64) + .35 * pores(x, y) - .43, .22);
+    const body = cloud(x, y);
+    return [.70 + .26 * body - .27 * pits, .48 * body - .62 * pits + .15 * grit(x, y)];
+  },
+  rhombusMetal: (x, y) => metalPanel(x, y, true, false),
+  oxidizedSquares: (x, y) => metalPanel(x, y, false, true),
+  stainlessMosaic: (x, y) => metalPanel(x, y, false, false),
+  milledAluminium: (x, y) => {
+    const distance = circularGrid(x, y, 14, 16);
+    const cup = 1 - grout(distance, .46);
+    return [.76 + .14 * (1 - cup) + .08 * grain(x, y, 98, 21), -.85 * cup];
+  },
+  galvanizedSteel: (x, y) => {
+    const [tone, height] = spangle(x, y);
+    return [tone * (.53 + .49 * cloud(x, y)), height + .075 * cloud(x, y)];
+  },
+  galvanizedZinc: (x, y) => {
+    const [tone, height] = spangle(y, x);
+    return [.29 + .75 * tone + .04 * pores(x, y), height * 1.45];
+  },
+  castZinc: (x, y) => {
+    const p = grain(x, y, 96) * .52 + .48 * grit(x, y);
+    return [.57 + .39 * p, .42 * p + .06 * cloud(x, y)];
+  },
+  honedGranite: (x, y) => granitic(x, y, false),
+  polishedGranite: (x, y) => granitic(x, y, true),
+  carbonPlain: (x, y) => carbon(x, y, false),
+  carbonTwill: (x, y) => carbon(x, y, true),
   hexStone: tiled(hexagon, true),
   masonry: tiled(masonry), concrete: tiled((x, y) => masonry(x, y, true)), windmill: tiled(windmill),
   limestone: (x, y) => { const n = cloud(x, y); return [.44 + .73 * n, .34 * n + .1 * pores(x, y)]; },
@@ -162,7 +302,9 @@ export function text3DTextureSet(id) {
       if (!pattern) { relief[index] = heights[id](u, v); continue; }
       const [tone, height] = pattern(u, v);
       relief[index] = height;
-      colors.data.fill(clamp(tone) * 255, index * 4, index * 4 + 3);
+      if (Array.isArray(tone)) {
+        for (let channel = 0; channel < 3; channel++) colors.data[index * 4 + channel] = clamp(tone[channel]) * 255;
+      } else colors.data.fill(clamp(tone) * 255, index * 4, index * 4 + 3);
       colors.data[index * 4 + 3] = 255;
     }
   }

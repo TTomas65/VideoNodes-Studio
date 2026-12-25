@@ -1,7 +1,9 @@
 import { ACESFilmicToneMapping, AmbientLight, BufferGeometry, CanvasTexture, Color, DirectionalLight, Float32BufferAttribute, Group, LatheGeometry, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SphereGeometry,
   sRGBEncoding, Vector2, WebGLRenderer } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeStudioEnvironment } from './studio-environment';
+import { attachGlassFinish, makeGlassInterior } from './glass-rendering';
 import { ENVIRONMENTS } from './text3d-lighting';
 import { contrastTextureImage, materialMaps, pbrMaps, pbrOptics, prepareTextureMaterial, setTextureSurface } from './texture-materials';
 
@@ -126,16 +128,29 @@ export function makeTextureSample(canvas, size) {
   const sphere = new Mesh(sampleSphere());
   sphere.position.y = .21;
   sphere.rotation.set(.16, 0, -.42);
+  const cubeGeometry = new RoundedBoxGeometry(1.2, 1.2, 1.2, 3, .035).rotateZ(Math.PI / 4);
+  cubeGeometry.computeBoundingBox();
+  const cube = new Mesh(cubeGeometry, sphere.material);
+  cube.position.y = -.65 - cubeGeometry.boundingBox.min.y;
   const base = new Mesh(sampleBase());
-  for (const mesh of [sphere, base]) mesh.geometry.setAttribute('uv2', mesh.geometry.getAttribute('uv'));
-  model.add(sphere, base);
+  const interiorMeshes = [sphere, cube, base].map((mesh) => {
+    mesh.geometry.setAttribute('uv2', mesh.geometry.getAttribute('uv'));
+    const farSide = new Mesh(mesh.geometry, sphere.material);
+    farSide.renderOrder = 1;
+    farSide.visible = false;
+    mesh.add(farSide);
+    return farSide;
+  });
+  model.add(sphere, cube, base);
   scene.add(model, backdrop, shadow, key, fill, new AmbientLight('#91b1e6', .26));
 
   let baseColor;
   let contrast;
+  let interior;
   const clearMaterial = () => {
     for (const map of materialMaps(sphere.material)) map.dispose();
     sphere.material.dispose();
+    interior?.dispose();
   };
   // Mesh creates a default material for each mesh. The sample uses one shared material.
   base.material.dispose();
@@ -145,11 +160,15 @@ export function makeTextureSample(canvas, size) {
       clearMaterial();
       baseColor = images.baseColor;
       contrast = 1;
-      sphere.material = base.material = new MeshPhysicalMaterial({
+      sphere.material = cube.material = base.material = new MeshPhysicalMaterial({
         ...pbrMaps({ ...images, surface: undefined }), roughness: 1, metalness: 1, envMapIntensity: 1.12,
       });
+      sphere.material.onBeforeCompile = shader => attachGlassFinish(shader, { transmissionOnly: true });
+      interior = makeGlassInterior(sphere.material);
+      interior.onBeforeCompile = shader => attachGlassFinish(shader, { rear: true });
+      for (const mesh of interiorMeshes) mesh.material = interior;
     },
-    draw({ light = initialSampleLight, turn = initialSampleTurn, surface, optics, sample } = {}) {
+    draw({ light = initialSampleLight, turn = initialSampleTurn, surface, optics, shape = 'sphere', sample } = {}) {
       if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost');
       const { material } = sphere;
       const nextContrast = surface?.colorContrast ?? 1;
@@ -160,9 +179,19 @@ export function makeTextureSample(canvas, size) {
       }
       Object.assign(material, pbrOptics({ optics }, 1.52));
       setTextureSurface(material, surface);
+      const { transmission } = material;
+      material.envMapIntensity = 1.12 + .85 * transmission;
+      for (const mesh of interiorMeshes) mesh.visible = transmission > 0;
+      if (transmission > 0) {
+        const { roughness, metalness, aoMapIntensity, ior, clearcoat, clearcoatRoughness, envMapIntensity } = material;
+        Object.assign(interior, { roughness, metalness, aoMapIntensity, ior, clearcoat, clearcoatRoughness, envMapIntensity });
+        interior.normalScale.copy(material.normalScale);
+      }
       const resolution = sample?.size ?? size;
       if (renderer.domElement.width !== resolution) renderer.setSize(resolution, resolution, false);
-      sphere.castShadow = base.castShadow = key.castShadow = Boolean(sample && material.transmission < .55);
+      cube.visible = shape === 'cube';
+      sphere.visible = !cube.visible;
+      sphere.castShadow = cube.castShadow = base.castShadow = key.castShadow = Boolean(sample && material.transmission < .55);
       shadow.material.opacity = key.castShadow ? .6 : 1;
       const angle = (light + (sample?.lightX ?? 0)) * Math.PI / 180;
       key.position.set(3.2 * Math.sin(angle), 2.2 + (sample?.lightY ?? 0), 3.2 * Math.cos(angle));
@@ -175,6 +204,7 @@ export function makeTextureSample(canvas, size) {
     dispose() {
       clearMaterial();
       sphere.geometry.dispose();
+      cube.geometry.dispose();
       base.geometry.dispose();
       for (const mesh of [backdrop, shadow]) {
         mesh.geometry.dispose();
