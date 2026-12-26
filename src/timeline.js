@@ -1,6 +1,6 @@
 import { captionSceneDuration, captionTiming, phaseFor } from './caption-motion.js';
 import { makeAudioTracks } from './audio-timeline.js';
-import { compositionLayers, layerSound, layerTrackId } from './layer-composition.js';
+import { compositionLayers, isSoundClip, layerSound, layerTrackId } from './layer-composition.js';
 import { clipPhase } from './layer-effects';
 export { defaultSceneSeconds } from './caption-motion.js';
 
@@ -40,8 +40,8 @@ function layerAudioClips(composition, origin, from, to, parent) {
       if (!data) return [];
       const loopDuration = clip.loopDuration;
       const offset = (clip.audioOffset ?? clip.offset) + start - sourceStart + (loopDuration ? shift : 0);
-      const enter = clip.kind === 'audio' && clipPhase(clip, 'entrance');
-      const exit = clip.kind === 'audio' && clipPhase(clip, 'exit');
+      const enter = isSoundClip(clip.kind) && clipPhase(clip, 'entrance');
+      const exit = isSoundClip(clip.kind) && clipPhase(clip, 'exit');
       return [{ id: clip.id, port, data, offset: loopDuration ? offset % loopDuration : offset, duration: end - start,
         start, end, ...(loopDuration && { loopDuration }),
         ...(enter && { fadeIn: { start: clip.offset, length: enter.seconds, curve: enter.effect } }),

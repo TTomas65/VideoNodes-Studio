@@ -6,6 +6,7 @@ import { backgroundFromSource, editorComposition, isCompositionCard, linkedBackg
 import { isSpatialText } from './spatial-text';
 import { usableBackground } from './background';
 import { makeLayerComposition } from './layer-composition';
+import { encodeAnalysis, loadVisualAnalysis } from './audio-visual-analysis';
 import { collectLayerAssets } from './project-layer-assets';
 import { dataUrl } from './project-archive';
 import { fontSource, googleFontFaces } from './caption-fonts';
@@ -27,14 +28,19 @@ export function pageSources(id, nodes, edges) {
   const background = visibleBackground(linkedBackground(id, nodes, edges))
     ?? visibleBackground(linkedBackground(title?.id, nodes, edges))
     ?? visibleBackground(linkedBackground(subtitle?.id, nodes, edges));
-  const tracks = {}, clips = [], captions = [];
-  function pack({ duration, motion, layers }) {
+  const tracks = {}, clips = [], captions = [], visuals = [];
+  function pack({ duration, motion, layerEffect, layers }) {
     const visible = layers.filter(clip => !clip.disabled && clip.kind !== 'audio');
-    return { duration, motion, layers: visible.map(({ edit, data, background, composition, ...clip }) => {
+    return { duration, motion, layerEffect, layers: visible.map(({ edit, data, background, composition, ...clip }) => {
       if (clip.file) clips.push(clip);
       if (composition) clip.composition = pack(composition);
       if (background) clip.background = visibleBackground(background);
       if (['text', 'text3d', 'ribbonText', 'transition'].includes(clip.kind)) clip.data = data;
+      // Only the visual settings travel with the page; the spectrum replaces the audio file.
+      if (clip.kind === 'audioVisual') {
+        clip.data = { effect: data.effect, tuning: data.tuning, duration: data.duration, file: { id: data.file.id, src: data.file.src } };
+        visuals.push(clip);
+      }
       if (['text', 'text3d'].includes(clip.kind)) captions.push(clip);
       return clip;
     }) };
@@ -48,7 +54,7 @@ export function pageSources(id, nodes, edges) {
     const track = pack(composition);
     if (track.layers.some(clip => clip.kind !== 'transition' && (clip.kind !== 'background' || clip.background))) tracks[port] = track;
   }
-  return { background, tracks, clips, captions, brand };
+  return { background, tracks, clips, captions, brand, visuals };
 }
 
 async function webFonts(captions, warnings) {
@@ -86,7 +92,7 @@ async function playerSource() {
 }
 
 export async function preparePage(sources) {
-  const { clips, captions, background, tracks, brand } = sources;
+  const { clips, captions, background, tracks, brand, visuals = [] } = sources;
   const warnings = new Set();
   if (clips.some(clip => clip.kind === 'video' || clip.mask)) {
     warnings.add(t('A HTML tartalmazza a teljes eredeti médiafájlt, a kivágott vagy maszkolt részekkel együtt.'));
@@ -95,6 +101,11 @@ export async function preparePage(sources) {
     collectLayerAssets({ nodes: [{ type: 'layerEditor', data: { clips } }] }),
     webFonts(captions, warnings), background || Object.keys(tracks).length ? playerSource() : '',
   ]);
+  for (const clip of visuals) {
+    const { file, ...data } = clip.data;
+    if (!file) continue;
+    clip.data = { ...data, file: { id: file.id }, analysis: encodeAnalysis(await loadVisualAnalysis(clip.data)) };
+  }
   const parts = [], types = [];
   async function add(blob) {
     const index = types.push(blob.type) - 1;

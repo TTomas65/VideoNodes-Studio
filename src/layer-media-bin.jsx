@@ -9,9 +9,9 @@ const codecLabel = (codec) => codec && ({ avc: 'H.264', hevc: 'H.265', av1: 'AV1
 const number = (value) => formatNumber(value, { maximumFractionDigits: 2 });
 
 function MediaDetails({ clip }) {
-  const file = clip.file ?? (clip.kind === 'audio' ? clip.data.file : null)
+  const file = clip.file ?? (clip.kind === 'audio' || clip.kind === 'audioVisual' ? clip.data.file : null)
     ?? (clip.kind === 'background' && clip.background?.mode === 'image' ? clip.background.image : null);
-  const kind = clip.kind === 'background' ? 'image' : clip.kind;
+  const kind = clip.kind === 'background' ? 'image' : clip.kind === 'audioVisual' ? 'audio' : clip.kind;
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
     if (!file || file.info) return;

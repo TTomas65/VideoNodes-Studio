@@ -2,6 +2,7 @@ import { ChevronDown, ChevronsLeft, ChevronsRight, Trash2, TrendingDown, Trendin
 import { audioFadeCurves } from './audio-timeline';
 import { Seconds, Select } from './fields';
 import { t } from './i18n';
+import { isSoundClip } from './layer-composition';
 import { canAnimateClip, clipEffectName, clipPhase, clipPhases, clipTransitions } from './layer-effects';
 import { curveField, transitionFields, transitionOptions } from './transitions';
 
@@ -13,7 +14,7 @@ const secondsLabel = 'Effekt hossza';
 export function ClipEffectMarker({ clip, phase, selected, onSelect }) {
   const effect = clipPhase(clip, phase);
   if (!effect) return null;
-  const Icon = (clip.kind === 'audio' ? audioIcons : videoIcons)[phase];
+  const Icon = (isSoundClip(clip.kind) ? audioIcons : videoIcons)[phase];
   const label = t(clipEffectName(clip, phase));
   return <button type="button" className="layer-effect-marker" data-phase={phase} aria-pressed={selected}
     aria-label={t('{0} szerkesztése az idővonalon', label)} title={label}
@@ -40,8 +41,8 @@ function EffectField({ field, value, onChange }) {
 }
 
 export function ClipEffectTools({ clip, activePhase, onOpen, onChange }) {
-  if (clip?.kind !== 'audio' && !(clip && canAnimateClip(clip))) return null;
-  const audio = clip.kind === 'audio';
+  if (!isSoundClip(clip?.kind) && !(clip && canAnimateClip(clip))) return null;
+  const audio = isSoundClip(clip.kind);
   return clipPhases.map((phase) => {
     const Icon = (audio ? audioIcons : videoIcons)[phase];
     const effect = clipPhase(clip, phase);

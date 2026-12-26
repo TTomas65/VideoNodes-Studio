@@ -132,7 +132,9 @@ function makeSample(width, letter) {
 function TransitionSample({ frames, effect, options, progress, label }) {
   const canvas = useRef(null);
   useEffect(() => {
-    drawTransition(canvas.current.getContext('2d'), effect, frames[0], frames[1], progress, options);
+    const ctx = canvas.current.getContext('2d');
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    drawTransition(ctx, effect, frames[0], frames[1], progress, options);
   }, [frames, effect, options, progress]);
   return <canvas ref={canvas} width={frames[0].width} height={frames[0].height} aria-label={label} aria-hidden={!label || undefined} />;
 }
@@ -159,7 +161,7 @@ function TransitionEditorDialog({ data, onApply, onClose }) {
   const options = transitionOptions(effect, tuning[effect]);
   const large = useMemo(() => ['A', 'B'].map((letter) => makeSample(864, letter)), []);
   const thumbnails = useMemo(() => ['A', 'B'].map((letter) => makeSample(192, letter)), []);
-  const playback = usePlayback(draft.seconds + hold * 2, true, () => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const playback = usePlayback(draft.seconds + hold * 2, true, true);
   const progress = Math.max(0, Math.min(1, (playback.time - hold) / draft.seconds));
 
   useEffect(() => { dialog.current.showModal(); }, []);

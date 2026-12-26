@@ -36,11 +36,16 @@ const capture = (canvas) => new Promise((resolve, reject) => {
   canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('A képkocka előállítása sikertelen.')), 'image/jpeg', 0.95);
 });
 
-export async function renderVideo(timeline, settings, report) {
+export async function renderVideo(timeline, settings, report, signal) {
+  signal?.throwIfAborted();
   const started = performance.now();
   let preparedFrames = 0;
   let preparationMs = 0;
+  // Terminating the worker rejects whatever FFmpeg is busy with, so stopping is immediate.
+  const stop = () => ffmpeg.terminate();
+  signal?.addEventListener('abort', stop);
   async function prepareFrame(work) {
+    signal?.throwIfAborted();
     const start = performance.now();
     const result = await work();
     preparationMs += performance.now() - start;
@@ -54,20 +59,23 @@ export async function renderVideo(timeline, settings, report) {
   try {
     result = await renderPicture(timeline, settings, clips.length
       ? (status) => report({ ...status, progress: status.progress * .92 })
-      : report, prepareFrame, engines, () => { preparedFrames = 0; preparationMs = 0; });
+      : report, prepareFrame, engines, () => { preparedFrames = 0; preparationMs = 0; }, signal);
     if (clips.length) {
       const picture = result;
       try {
+        signal?.throwIfAborted();
         ffmpeg.terminate();
-        let soundtrack = await encodeSoundtrack(clips, timeline, settings, report);
+        let soundtrack = await encodeSoundtrack(clips, timeline, settings, report, signal);
+        signal?.throwIfAborted();
         if (settings.format === 'webm') {
           ffmpeg.terminate();
           const { encodeOpus } = await import('./webm');
-          soundtrack = await encodeOpus(soundtrack);
+          soundtrack = await encodeOpus(soundtrack, signal);
         }
         const { joinSoundtrack } = await import('./render-packets');
         let reported = -1;
         result = await joinSoundtrack(picture.blob, soundtrack, settings, (seconds) => {
+          signal?.throwIfAborted();
           const step = Math.floor(seconds * 2);
           if (step === reported) return;
           reported = step;
@@ -76,7 +84,12 @@ export async function renderVideo(timeline, settings, report) {
         });
       } finally { await picture.dispose(); }
     }
+  } catch (issue) {
+    // A terminated engine reports its own errors; the caller only needs to know about the stop.
+    signal?.throwIfAborted();
+    throw issue;
   } finally {
+    signal?.removeEventListener('abort', stop);
     // Release the WASM heap after each export, including failures.
     ffmpeg.terminate();
   }
@@ -86,12 +99,13 @@ export async function renderVideo(timeline, settings, report) {
   } };
 }
 
-async function encodeSoundtrack(clips, timeline, settings, report) {
+async function encodeSoundtrack(clips, timeline, settings, report, signal) {
   const mp4 = settings.format === 'mp4';
   const { duration, frameCount } = timeline;
   report({ progress: 91, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   const sources = [...new Set(clips.map(({ data }) => data.file))];
-  const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map(readLayerFile))]);
+  const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map((file) => readLayerFile(file, { signal })))]);
+  signal?.throwIfAborted();
   const mount = `/soundtrack-${crypto.randomUUID()}`;
   const output = `${mount}.${mp4 ? 'm4a' : 'flac'}`;
   const files = audio.map((data, index) => ({ name: `audio-${index}`, data }));
@@ -152,7 +166,7 @@ async function encodeSoundtrack(clips, timeline, settings, report) {
   }
 }
 
-async function renderPicture(timeline, settings, report, prepareFrame, engines, resetMeasurements) {
+async function renderPicture(timeline, settings, report, prepareFrame, engines, resetMeasurements, signal) {
   const backgrounds = timelineBackgrounds(timeline).flatMap(backgroundLayers);
   const sources = backgroundImageSources(backgrounds);
   const [imageEntries, engine] = await Promise.all([
@@ -161,6 +175,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
     loadCaptionFonts(timelineCaptions(timeline)),
     ...backgroundPatternLoads(backgrounds),
   ]);
+  signal?.throwIfAborted();
   const { width, height } = resolutions[settings.resolution];
   const { container } = formats[settings.format];
   const canvas = document.createElement('canvas');
@@ -182,7 +197,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
   if (settings.encoder !== 'ffmpeg') {
     try {
       const { tryBrowserEncoder } = await import('./browser-video-encoder');
-      const video = await tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
+      const video = await tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame, signal });
       if (video) { engines.encoder = 'WebCodecs'; finish(); return video; }
       draw.close();
       draw = makeTimelineScene(canvas, timeline, images, { engine });
@@ -192,7 +207,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
   if (settings.format === 'webm') {
     try {
       const { encodeWebm } = await import('./webm');
-      return await encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame });
+      return await encodeWebm({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame, signal });
     } finally {
       finish();
     }
@@ -200,6 +215,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
   const encoding = message('{0} kódolása', container);
   try {
     await loadEngine();
+    signal?.throwIfAborted();
     const [{ EncodedVideoPacketSource }, { appendAvcSegment }] = await Promise.all([
       import('mediabunny'), import('./render-packets'),
     ]);
@@ -212,6 +228,7 @@ async function renderPicture(timeline, settings, report, prepareFrame, engines, 
       let bytes = 0;
       let encoded = 0;
       for (let index = 0; index < frameCount; index++) {
+        signal?.throwIfAborted();
         if (!index || needsFrame(index)) {
           lastFrame = await prepareFrame(async () => {
             await draw.prepare?.(index / settings.fps);

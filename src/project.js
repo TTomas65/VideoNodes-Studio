@@ -1,4 +1,6 @@
-import { defaultBackground, hexColor, range, readBackground } from './background';
+import { defaultBackground, hexColor, range, readBackground, usableBackground } from './background';
+import { defaultLayerEffect, layerEffectInput, readLayerEffect } from './layer-effect-settings';
+import { audioVisualInput, defaultAudioVisual, readAudioVisual } from './audio-visual-settings';
 import { readAudioSettings } from './audio';
 import { readAudioEdits } from './audio-timeline';
 import { defaultSceneSeconds, framesFor, maxSceneSeconds, readTimelineEdits } from './timeline';
@@ -34,13 +36,13 @@ export const qualities = [
   { crf: 20, label: 'Kiegyensúlyozott' },
   { crf: 15, label: 'Stúdió minőség' },
 ];
-export const cardWidths = { text: 296, text3d: 320, ribbonText: 320, background: 294, aiImage: 294, texture: 310, layerEditor: 404, mediaMotion: 404, html: 338, transition: 280, audio: 280, render: 404, video: 572 };
-export const minCardWidths = { text: 246, text3d: 246, ribbonText: 246, background: 246, aiImage: 246, texture: 246, layerEditor: 280, mediaMotion: 300, html: 260, transition: 246, audio: 246, render: 246, video: 264 };
+export const cardWidths = { text: 296, text3d: 320, ribbonText: 320, background: 294, aiImage: 294, texture: 310, layerEditor: 404, layerEffect: 316, audioVisual: 300, mediaMotion: 404, html: 338, transition: 280, audio: 280, render: 404, video: 572 };
+export const minCardWidths = { text: 246, text3d: 246, ribbonText: 246, background: 246, aiImage: 246, texture: 246, layerEditor: 280, layerEffect: 246, audioVisual: 246, mediaMotion: 300, html: 260, transition: 246, audio: 246, render: 246, video: 264 };
 export const maxCardWidth = 920;
 export const cardMaxWidth = (type) => type === 'video' ? Infinity : maxCardWidth;
 
-export const label = { text: 'Szöveg', text3d: '3D szövegek', ribbonText: '3D szalagszöveg', background: 'Háttér', aiImage: 'AI-Képgenerálás', texture: 'Textúragenerátor', layerEditor: 'Videószerkesztő', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó', html: 'HTML mentés' };
-export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion';
+export const label = { text: 'Szöveg', text3d: '3D szövegek', ribbonText: '3D szalagszöveg', background: 'Háttér', aiImage: 'AI-Képgenerálás', texture: 'Textúragenerátor', layerEditor: 'Videószerkesztő', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó', html: 'HTML mentés' };
+export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion' || type === 'layerEffect' || type === 'audioVisual';
 export const isText3DCard = (type) => type === 'text3d' || type === 'ribbonText';
 export const edgeType = 'signal';
 export const storageKey = 'present-fflow-v1';
@@ -77,6 +79,8 @@ export const defaults = {
   aiImage: defaultAiImage,
   texture: defaultTexture,
   layerEditor: defaultLayerEditor,
+  layerEffect: defaultLayerEffect,
+  audioVisual: defaultAudioVisual,
   mediaMotion: defaultMediaMotion,
   html: defaultHtml,
   audio: { file: null, duration: 0 },
@@ -166,7 +170,16 @@ export function isLegacyExample(project) {
     && project.edges.some(({ source, target, targetHandle }) => source === 'render-1' && target === 'video-1' && targetHandle == null);
 }
 
-export function canConnect({ source, target, targetHandle = null }, nodes, edges) {
+function loopsThrough(source, target, edges) {
+  const pending = new Set([target]);
+  for (const id of pending) {
+    if (id === source) return true;
+    for (const edge of edges) if (edge.source === id) pending.add(edge.target);
+  }
+  return false;
+}
+
+export function canConnect({ source, target, targetHandle = null }, nodes, edges, { requireAudio = true } = {}) {
   const from = nodes.find((node) => node.id === source);
   const to = nodes.find((node) => node.id === target);
   if (!from || !to || edges.some((edge) => edge.target === target && (edge.targetHandle ?? null) === targetHandle)) return false;
@@ -174,9 +187,15 @@ export function canConnect({ source, target, targetHandle = null }, nodes, edges
   if (from.type === 'texture') return to.type === 'text3d' &&
     text3DTextureInputs(to.data).some((_, index) => text3DMaterialPort(index) === targetHandle);
   const kind = isText3DCard(from.type) ? 'text3d' : from.type;
+  if (to.type === 'audioVisual') return targetHandle === audioVisualInput && from.type === 'audio';
+  // A vizualizáló kimenete csak bekötött hang mellett csatlakoztatható.
+  if (from.type === 'audioVisual' && requireAudio && !upstream(from.id, nodes, edges, audioVisualInput)) return false;
+  if (to.type === 'layerEffect') return targetHandle === layerEffectInput &&
+    ['background', 'aiImage', 'text', 'text3d', 'layerEditor', 'mediaMotion'].includes(kind) && !loopsThrough(source, target, edges);
   if (to.type === 'html') return htmlPorts.some(port => port.id === targetHandle && port.types.includes(kind));
   if (to.type === 'layerEditor') {
-    return ['background', 'aiImage', 'text', 'text3d', 'audio', 'transition', 'mediaMotion'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
+    if (kind === 'layerEffect') return includesPort(targetHandle, 'layer', to.data.ports) && !loopsThrough(source, target, edges);
+    return ['background', 'aiImage', 'text', 'text3d', 'audio', 'transition', 'mediaMotion', 'audioVisual'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
   }
   if (to.type === 'mediaMotion') {
     return ['background', 'aiImage', 'text', 'text3d'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
@@ -246,7 +265,18 @@ export function linkedTextures(target, data, nodes, edges) {
 }
 
 const linkedTextSettings = new WeakMap();
+const linkedVisualSettings = new WeakMap();
+const silentAudio = {};
 export function sourceSettings(node, nodes, edges) {
+  if (node.type === 'audioVisual') {
+    const audio = upstream(node.id, nodes, edges, audioVisualInput)?.data ?? silentAudio;
+    if (!linkedVisualSettings.has(node.data)) linkedVisualSettings.set(node.data, new WeakMap());
+    const variants = linkedVisualSettings.get(node.data);
+    if (!variants.has(audio)) {
+      variants.set(audio, { ...node.data, file: audio.file ?? null, duration: audio.duration ?? 0 });
+    }
+    return variants.get(audio);
+  }
   if (node.type !== 'text3d') return node.data;
   const inputs = text3DTextureInputs(node.data);
   const linked = linkedTextures(node.id, node.data, nodes, edges).map((material, index) =>
@@ -260,7 +290,7 @@ export function sourceSettings(node, nodes, edges) {
 }
 
 export function layerConnections(id, nodes, edges) {
-  const editor = nodes.find((node) => node.id === id && isCompositionCard(node.type));
+  const editor = nodes.find((node) => node.id === id && (node.type === 'layerEditor' || node.type === 'mediaMotion'));
   if (!editor) return [];
   return Array.from({ length: editor.data.ports }, (_, index) => {
     const port = layerPort(index);
@@ -268,13 +298,51 @@ export function layerConnections(id, nodes, edges) {
     if (!source) return null;
     const kind = source.type === 'aiImage' ? 'background' : source.type;
     const backdrop = kind === 'text' || isText3DCard(kind) ? upstream(source.id, nodes, edges, backgroundPort) : source;
+    // A vizualizáló a videószerkesztőben saját, hanggal együtt vágható klip, nem beágyazott kompozíció.
+    const composition = isCompositionCard(source.type) && source.type !== 'audioVisual' ? editorComposition(source, nodes, edges) : undefined;
+    const adjustment = editor.type === 'layerEditor' && kind === 'layerEffect' && !composition.effectSourceId;
     return { port, id: source.id, kind,
       data: sourceSettings(source, nodes, edges), background: backgroundFromSource(backdrop, nodes, edges), backgroundId: backdrop?.id,
-      ...(source.type === 'mediaMotion' && { composition: editorComposition(source, nodes, edges) }) };
+      ...(adjustment ? { adjustment: composition.layerEffect } : { composition }) };
   });
 }
 
+const effectSample = makeLayerComposition({}, [{ port: layerEffectInput, id: 'effect-sample', kind: 'effectSample' }]);
+const effectCompositions = new WeakMap();
+const effectSourceKeys = new WeakMap();
+
+export function effectSourceComposition(id, nodes, edges) {
+  const source = upstream(id, nodes, edges, layerEffectInput);
+  if (!source) return effectSample;
+  if (isCompositionCard(source.type)) {
+    const composition = editorComposition(source, nodes, edges);
+    return composition.duration ? composition : effectSample;
+  }
+  const data = sourceSettings(source, nodes, edges);
+  if (!effectSourceKeys.has(data)) effectSourceKeys.set(data, {});
+  const kind = source.type === 'aiImage' ? 'background' : source.type;
+  const backdrop = kind === 'background' ? source : upstream(source.id, nodes, edges, backgroundPort);
+  const background = backgroundFromSource(backdrop, nodes, edges);
+  if (kind === 'background' && !usableBackground(background)) return effectSample;
+  const composition = makeLayerComposition(effectSourceKeys.get(data), [{ port: layerEffectInput, id: source.id,
+    kind, data, background, backgroundId: backdrop?.id }]);
+  return composition.duration ? composition : effectSample;
+}
+
 export function editorComposition(node, nodes, edges) {
+  if (node.type === 'audioVisual') {
+    const data = sourceSettings(node, nodes, edges);
+    return makeLayerComposition(data, [{ port: layerPort(0), id: node.id, kind: node.type, data }]);
+  }
+  if (node.type === 'layerEffect') {
+    const base = effectSourceComposition(node.id, nodes, edges);
+    const sourceId = upstream(node.id, nodes, edges, layerEffectInput)?.id;
+    const prior = effectCompositions.get(node.data);
+    if (prior?.base === base && prior.sourceId === sourceId) return prior.composition;
+    const composition = { ...base, layerEffect: node.data, effectSourceId: sourceId };
+    effectCompositions.set(node.data, { base, sourceId, composition });
+    return composition;
+  }
   const sources = layerConnections(node.id, nodes, edges).filter(Boolean);
   return node.type === 'mediaMotion' ? makeMediaMotionComposition(node.data, sources) : makeLayerComposition(node.data, sources);
 }
@@ -366,11 +434,13 @@ export function editorSignalEdges(editorId, composition, edges) {
     if (edge) signals.add(edge.id);
     return edge?.source;
   }
-  function collect(id, layers) {
-    for (const clip of layers) {
+  function collect(id, current) {
+    if (current.effectSourceId) id = include(id, layerEffectInput) ?? current.effectSourceId;
+    for (const clip of current.layers) {
       if (clip.disabled) continue;
       if (clip.port) include(id, clip.port);
-      if (clip.composition) collect(clip.sourceId, clip.composition.layers);
+      if (clip.composition) collect(clip.sourceId, clip.composition);
+      if (clip.kind === 'audioVisual') include(clip.sourceId, audioVisualInput);
       if (clip.kind === 'text3d') clip.data?.linkedTextures?.forEach((material, index) => {
         if (material) include(clip.sourceId, text3DMaterialPort(index));
       });
@@ -378,7 +448,7 @@ export function editorSignalEdges(editorId, composition, edges) {
       backgroundSignalEdges(clip.backgroundId, clip.background, include);
     }
   }
-  collect(editorId, composition.layers);
+  collect(editorId, composition);
   return [...signals];
 }
 
@@ -458,6 +528,8 @@ export function readProject(value) {
     if (item.type === 'aiImage') node.data = readAiImageSettings(data);
     if (item.type === 'texture') node.data = readTextureGenerator(data);
     if (item.type === 'layerEditor') node.data = readLayerEditor(data);
+    if (item.type === 'layerEffect') node.data = readLayerEffect(data);
+    if (item.type === 'audioVisual') node.data = readAudioVisual(data);
     if (item.type === 'mediaMotion') node.data = readMediaMotion(data);
     if (item.type === 'text3d') node.data = readText3D(data);
     if (item.type === 'ribbonText') node.data = readRibbonText(data);
@@ -484,7 +556,7 @@ export function readProject(value) {
   }
   function addConnection(source, target, targetHandle, legacyGap = false) {
     const connection = { source, target, targetHandle };
-    if (!canConnect(connection, nodes, edges)) throw new Error('A projekt érvénytelen összekötést tartalmaz.');
+    if (!canConnect(connection, nodes, edges, { requireAudio: false })) throw new Error('A projekt érvénytelen összekötést tartalmaz.');
     edges.push({ ...connection, id: crypto.randomUUID(), type: edgeType, ...(legacyGap && { legacyGap }) });
   }
   for (const item of storedEdges) {

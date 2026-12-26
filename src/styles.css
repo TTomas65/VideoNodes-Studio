@@ -136,7 +136,15 @@ kbd { display: inline-block; font: 11px 'Inter Variable', sans-serif; white-spac
 .status-dot.working { background: #a9c6fb; box-shadow: 0 0 8px #a9c6fb9a; }
 .sidebar-title { display: flex; align-items: center; justify-content: space-between; color: #a3aab5; font-size: 11px; font-weight: 650; letter-spacing: .11em; padding: 26px 16px 9px; }
 .sidebar-title svg { color: #9098a5; }
-.palette { display: grid; gap: 4px; margin: 0 9px; }
+.palette { display: grid; align-content: start; gap: 4px; margin: 0 9px 9px; }
+.palette-group > summary { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: #ffffff08; color: var(--text); font-size: 12px; font-weight: 620; cursor: pointer; list-style: none; user-select: none; }
+.palette-group > summary::-webkit-details-marker { display: none; }
+.palette-group > summary:hover { background: #ffffff12; }
+.palette-group > summary > span { flex: 1; }
+.palette-group > summary > small { color: #9098a5; font-size: 11px; font-weight: 500; }
+.palette-group > summary > svg { color: #aeb7c4; transition: transform .15s; }
+.palette-group[open] > summary > svg { transform: rotate(90deg); }
+.palette-list { display: grid; gap: 4px; padding: 4px 0 4px 6px; }
 .palette-item { display: flex; text-align: left; min-width: 0; align-items: center; gap: 8px; padding: 8px 7px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); cursor: grab; }
 .palette-item:active { cursor: grabbing; }
 .palette-item:hover { background: #ffffff09; border-color: var(--line); }
@@ -1260,3 +1268,12 @@ dialog[data-editor-expanded][open] { width: calc(100vw - 20px); height: calc(100
   .header-render-download { animation: none; }
 }
 canvas[data-preview-surface][hidden] { display: none !important; }
+
+/* Stop button of a running render: a red LED ring that pulses. */
+.button.stop-render, .compact-actions .icon-button.stop-render { background: #2a1317; border: 1px solid #ff3b4e; color: #ffd9dd; box-shadow: 0 0 0 1px #ff3b4e59, 0 0 10px #ff2d42b3, 0 0 22px #ff2d4266, inset 0 0 8px #ff2d4259; animation: stop-render-led 1.4s ease-in-out infinite; }
+.compact-actions .icon-button.stop-render:hover:not(:disabled) { background: #43191f; border-color: #ff6272; color: #fff; }
+.compact-actions .icon-button.stop-render svg { fill: currentColor; }
+@keyframes stop-render-led {
+  50% { box-shadow: 0 0 0 1px #ff3b4eb3, 0 0 16px #ff2d42, 0 0 34px #ff2d4299, inset 0 0 12px #ff2d428c; }
+}
+@media (prefers-reduced-motion: reduce) { .button.stop-render, .compact-actions .icon-button.stop-render { animation: none; } }

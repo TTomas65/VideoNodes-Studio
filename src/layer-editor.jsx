@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Box, Eye, EyeOff, Film, Focus, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, SkipBack, SkipForward, Trash2, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react';
-import { AudioMeters } from './audio-editing';
+import { ArrowDown, ArrowUp, AudioLines, Box, Eye, EyeOff, Film, Focus, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, SkipBack, SkipForward, Trash2, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { AudioMeters, AudioWaveform, useWaveforms } from './audio-editing';
 import { movingBackground } from './background';
 import { captionPosterTime, captionTiming } from './caption-motion';
 import { Seconds } from './fields';
 import { countLabel, formatNumber, locale, t, useLanguage } from './i18n';
-import { canSplitLayer, clipFrame, compositionFps, hasVideoSound, isVisualLayer, layerTrackId as trackId,
+import { canSplitLayer, clipFrame, compositionFps, hasMutableSound, hasVideoSound, isSoundClip, isVisualLayer, layerTrackId as trackId,
   makeLayerComposition, makeMaskedLayer, splitLayer, videoSoundMuted } from './layer-composition';
 import { clipPhase, clipPhases } from './layer-effects';
 import { ClipEffectMarker, ClipEffectTools } from './layer-effect-tools';
@@ -27,9 +27,10 @@ import { isSpatialText, spatialTextPosterTime } from './spatial-text.js';
 import { maskCanStart, VideoToolbox } from './video-mask-tool';
 import './video-editor.css';
 import './layer-editor.css';
+import './audio-visual.css';
 
-const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images };
-const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció' };
+const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images, layerEffect: Layers3, audioVisual: AudioLines };
+const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló' };
 const labelWidth = 178;
 const initialScale = 100;
 const fps = compositionFps;
@@ -40,9 +41,18 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const seconds = (value) => t('{0} mp', formatNumber(value, { maximumFractionDigits: 2 }));
 const clipName = (clip) => clip.mask ? t('{0} · kivágás', clip.file.name)
   : clip.kind === 'transition' ? t(transitionEffects[clip.data.effect])
-  : clip.file?.name ?? (clip.kind === 'audio' ? clip.data.file.name : null)
+  : clip.file?.name ?? (isSoundClip(clip.kind) ? clip.data.file.name : null)
   ?? (clip.kind === 'background' && clip.background?.mode === 'image' ? clip.background.image?.name : null)
   ?? t(label[clip.kind]);
+// A hullámforma a klip be- és lekeverését is kirajzolja.
+function soundFades(clip) {
+  const enter = clipPhase(clip, 'entrance');
+  const exit = clipPhase(clip, 'exit');
+  return {
+    fadeIn: enter && { start: clip.offset, length: enter.seconds, curve: enter.effect },
+    fadeOut: exit && { start: clip.offset + clip.duration - exit.seconds, length: exit.seconds, curve: exit.effect },
+  };
+}
 const clipKind = (clip) => clip.mask ? t('Kivágás') : t(kinds[clip.kind]);
 const clock = (time) => {
   const frames = Math.floor(time * fps + 1e-6);
@@ -100,6 +110,8 @@ function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, 
   const gesture = useRef(null);
   const [moving, setMoving] = useState(null);
   const [destinationRow, setDestinationRow] = useState(-1);
+  const soundSources = useMemo(() => layers.filter(clip => clip.kind === 'audioVisual').map(({ data }) => ({ data })), [layers]);
+  const waveforms = useWaveforms(soundSources);
   const tracks = Map.groupBy(layers, trackId);
   const ids = [...tracks.keys()];
   const tickStep = Math.max(.25, 2 ** Math.ceil(Math.log2(Math.max(75 / px, visible / 180))));
@@ -204,8 +216,9 @@ function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, 
           const first = track[0];
           const Icon = first.mask ? ScanLine : icons[first.kind];
           const disabled = track.every(clip => clip.disabled);
-          const embeddedSound = track.some(hasVideoSound);
-          const muted = track.every(clip => !hasVideoSound(clip) || videoSoundMuted(clip));
+          const embeddedSound = track.some(hasMutableSound);
+          const muted = track.every(clip => !hasMutableSound(clip) || videoSoundMuted(clip));
+          const soundLabel = first.kind === 'audioVisual' ? ['{0} hang bekapcsolása', '{0} hang némítása'] : ['{0} videóhang bekapcsolása', '{0} videóhang némítása'];
           return <div className="layer-track" key={id} data-kind={first.kind} data-masked={Boolean(first.mask)} data-destination={index === destinationRow}
             data-disabled={disabled}>
             <div className="layer-track-label" title={clipName(first)}>
@@ -213,7 +226,7 @@ function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, 
                 label={t(disabled ? '{0} sáv bekapcsolása' : '{0} sáv kikapcsolása', clipName(first))}
                 onClick={() => onToggleTrack(id, !disabled)} />
               {embeddedSound && <IconButton icon={muted ? VolumeX : Volume2} className="icon-button layer-track-toggle" aria-pressed={!muted}
-                label={t(muted ? '{0} videóhang bekapcsolása' : '{0} videóhang némítása', clipName(first))}
+                label={t(soundLabel[muted ? 0 : 1], clipName(first))}
                 onClick={() => onToggleSound(id, !muted)} />}
               <span className="layer-track-number">{String(index + 1).padStart(2, '0')}</span><Icon size={15} />
               <span className="layer-track-name">{clipName(first)}</span>
@@ -222,11 +235,13 @@ function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, 
               onPointerDown={(event) => { if (event.target === event.currentTarget && event.button === 0) seekAt(event); }}>
               {track.map((clip) => <div key={clip.id} className="layer-clip" data-selected={selected === clip.id}
                 data-moving={moving === clip.id} data-disabled={Boolean(clip.disabled)}
-                data-audio-muted={hasVideoSound(clip) && videoSoundMuted(clip)} style={{ left: clip.start * px, width: clip.duration * px }}>
+                data-audio-muted={hasMutableSound(clip) && videoSoundMuted(clip)} style={{ left: clip.start * px, width: clip.duration * px }}>
                 <button type="button" className="layer-clip-body" aria-pressed={selected === clip.id}
                   aria-label={t('{0} klip kiválasztása', clipName(clip))}
                   title={`${clipName(clip)} · ${seconds(clip.duration)}`} {...drag(clip)}
                   onClick={(event) => { if (event.detail === 0) onFocusClip(clip); }}>
+                  {clip.kind === 'audioVisual' && <AudioWaveform clip={{ ...clip,
+                    ...soundFades(clip) }} waveform={waveforms.get(clip.data.file)} />}
                   <Icon size={14} /><span><strong>{clipName(clip)}</strong><small>{seconds(clip.duration)}</small></span>
                 </button>
                 {clipPhases.map((phase) => <ClipEffectMarker key={phase} clip={clip} phase={phase}
@@ -283,7 +298,7 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
   });
   const playback = usePlayback(duration, loop, false);
   const { time, playing } = playback;
-  const hasAudio = layers.some(clip => clip.kind === 'audio' || hasVideoSound(clip)) || timeline.audio.length > 0;
+  const hasAudio = layers.some(clip => isSoundClip(clip.kind) || hasVideoSound(clip)) || timeline.audio.length > 0;
   const viewportPixels = Math.max(1, timelineWidth - labelWidth);
   const extent = Math.max(10, duration, viewportPixels / initialScale);
   const fitScale = viewportPixels / extent;
@@ -426,7 +441,7 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
 
   function toggleSound(track, audioMuted) {
     setInteracted(true);
-    const ids = new Set(tracks.get(track).filter(hasVideoSound).map(clip => clip.id));
+    const ids = new Set(tracks.get(track).filter(hasMutableSound).map(clip => clip.id));
     commit(layout.map(clip => ids.has(clip.id) ? { ...clip, audioMuted } : clip));
   }
 
@@ -463,7 +478,7 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
       setTool(null);
       return;
     }
-    const effect = clipPhase(clip, phase) ?? { effect: clip.kind === 'audio' ? 'smooth' : 'dissolve', seconds: Math.min(1, clip.duration / 3) };
+    const effect = clipPhase(clip, phase) ?? { effect: isSoundClip(clip.kind) ? 'smooth' : 'dissolve', seconds: Math.min(1, clip.duration / 3) };
     if (!clipPhase(clip, phase)) changeEffect(clip, phase, effect);
     setSelected(clip.id);
     setTool({ id: clip.id, kind: phase });
@@ -660,6 +675,8 @@ export default function LayerEditor({ id, composition, sources, edges, capabilit
         </div>
         {missingTransitionPair && <p className="layer-transition-note" role="status"><Shuffle size={14} />
           {t('Az átmenethez képi klip kell fölötte, és a kezdőpontján legyen látható képi klip valamelyik alsóbb sávon.')}</p>}
+        {active?.adjustment && <p className="layer-transition-note"><Layers3 size={14} />
+          {t('Az effekt a sáv alatti, éppen látható rétegekre hat.')}</p>}
       </section>
     </div>
     <footer className="video-editor-footer"><span>{t('{0} mp teljes hossz', formatNumber(duration, { maximumFractionDigits: 2 }))}</span>

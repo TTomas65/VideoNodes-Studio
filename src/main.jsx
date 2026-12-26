@@ -2,7 +2,7 @@ import { countLabel, formatDate, formatNumber, languages, locale, message, setLa
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
-import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Redo2, Save, Search, Settings, Settings2, Terminal, Trash2, Undo2, X } from 'lucide-react';
+import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Redo2, Save, Search, Settings, Settings2, Square, Terminal, Trash2, Undo2, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '@xyflow/react/dist/style.css';
@@ -35,9 +35,28 @@ const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hou
 const fileStem = (title) => title.trim().replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/\s+/g, '-') || 'present-fflow';
 const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUUID(), at: new Date(), message, kind, area });
 const nodeKinds = Object.keys(label);
+const paletteKinds = {
+  texts: ['text', 'text3d', 'ribbonText'],
+  audio: ['audio', 'audioVisual'],
+  effects: ['transition', 'layerEffect'],
+  exports: ['render', 'html'],
+};
+// Every card without a group of its own lands among the images and videos, so none can go missing.
+const paletteGroups = [
+  { id: 'texts', title: 'Szövegek', kinds: paletteKinds.texts },
+  { id: 'media', title: 'Képek és videók', kinds: nodeKinds.filter((type) => !Object.values(paletteKinds).flat().includes(type)) },
+  { id: 'audio', title: 'Hangok', kinds: paletteKinds.audio },
+  { id: 'effects', title: 'Effektek', kinds: paletteKinds.effects },
+  { id: 'exports', title: 'Exportálások', kinds: paletteKinds.exports },
+];
+const paletteStorageKey = 'videonodes-closed-card-groups';
+function readClosedPaletteGroups() {
+  try { return new Set(JSON.parse(localStorage.getItem(paletteStorageKey) ?? '[]')); }
+  catch { return new Set(); }
+}
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.46 Beta';
+const version = '0.47 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -85,6 +104,7 @@ function App({ project }) {
   const [fullView, setFullView] = useState(false);
   const [temporaryPanel, setTemporaryPanel] = useState(null);
   const [consoleTab, setConsoleTab] = useState('console');
+  const [closedPalette, setClosedPalette] = useState(readClosedPaletteGroups);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [zoom, setZoom] = useState(project.viewport?.zoom ?? 1);
@@ -123,6 +143,7 @@ function App({ project }) {
   const importInput = useRef(null);
   const help = useRef(null);
   const busy = useRef(false);
+  const renderAbort = useRef(null);
   const saving = useRef(false);
   const current = useRef({});
   current.current = { nodes, edges, groups, name, wireStyle };
@@ -580,12 +601,15 @@ function App({ project }) {
     const warning = problem || compatibility?.notice;
     if (warning) { announce(warning, 'error', 'FFmpeg'); setToast(warning); return; }
     busy.current = true;
+    const controller = new AbortController();
+    renderAbort.current = controller;
     const signature = sceneSignature(id, state.nodes, state.edges);
     const signals = renderSignalEdges(id, timeline.scenes, state.edges, timeline.audio);
     const { container, codec } = formats[settings.format];
     let lastUpdate = 0;
     let lastPhase;
     function report({ progress, phase, prepared = 0, encoded = 0 }) {
+      if (controller.signal.aborted) return;
       const now = performance.now();
       if (phase === lastPhase && now - lastUpdate < 100) return;
       lastUpdate = now;
@@ -596,7 +620,11 @@ function App({ project }) {
     announce(message('Renderelés elindult · {0} / {1} · {2} · {3} fps', container, codec, settings.resolution.replace('x', ' × '), settings.fps), 'info', 'FFmpeg');
     try {
       const { renderVideo } = await import('./render');
-      const { blob, stats, dispose } = await renderVideo(timeline, settings, report);
+      const { blob, stats, dispose } = await renderVideo(timeline, settings, report, controller.signal);
+      if (controller.signal.aborted) {
+        await dispose();
+        controller.signal.throwIfAborted();
+      }
       const currentScene = sameRenderSignature(signature, sceneSignature(id, current.current.nodes, current.current.edges));
       const url = URL.createObjectURL(blob);
       const scenes = renderSceneProgress(timeline, timeline.frameCount, timeline.frameCount);
@@ -611,12 +639,34 @@ function App({ project }) {
         () => formatNumber(sizeInMB, { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'success', 'FFmpeg');
       setToast(currentScene ? "A videó elkészült." : "A videó a jelenet korábbi állapotából készült el.");
     } catch (error) {
-      announce(message('Renderelési hiba · {0}', error?.uiMessage ?? message(error?.message ?? String(error))), 'error', 'FFmpeg');
-      setToast("A renderelés sikertelen. A részletek a konzolban láthatók.");
+      if (controller.signal.aborted) {
+        announce('A renderelés leállítva.', 'info', 'FFmpeg');
+        setToast('A renderelés leállítva.');
+      } else {
+        announce(message('Renderelési hiba · {0}', error?.uiMessage ?? message(error?.message ?? String(error))), 'error', 'FFmpeg');
+        setToast("A renderelés sikertelen. A részletek a konzolban láthatók.");
+      }
     } finally {
+      renderAbort.current = null;
       busy.current = false;
       setRendering(null);
     }
+  }
+
+  function stopRender() {
+    const controller = renderAbort.current;
+    if (!controller || controller.signal.aborted) return;
+    controller.abort();
+    setRendering((current) => current && { ...current, phase: 'Renderelés leállítása…', stopping: true });
+  }
+
+  function togglePaletteGroup(id, open) {
+    if (open !== closedPalette.has(id)) return;
+    const next = new Set(closedPalette);
+    if (open) next.delete(id);
+    else next.add(id);
+    setClosedPalette(next);
+    try { localStorage.setItem(paletteStorageKey, JSON.stringify([...next])); } catch { /* The choice lasts for this visit. */ }
   }
 
   const download = (output) => {
@@ -661,6 +711,7 @@ function App({ project }) {
         <IconButton icon={FolderOpen} title={t("Betöltés")} aria-haspopup="dialog" onClick={() => setGalleryOpen(true)} />
         <IconButton icon={Save} title={isSaving ? t("Mentés folyamatban") : t("Mentés")} disabled={isSaving} onClick={save} />
         <IconButton icon={rendering ? Activity : Play} className="compact-render" title={rendering ? t("Renderelés · {0}%", Math.round(rendering.progress)) : t("Renderelés")} disabled={Boolean(rendering)} onClick={startRender} />
+        {rendering && <IconButton icon={Square} className="stop-render" title={t("Renderelés leállítása")} disabled={rendering.stopping} onClick={stopRender} />}
         <IconButton icon={Minimize2} title={t("Vissza az alapnézetbe")} ref={viewButton} onClick={() => changeView(false)} />
       </div> : <div className="top-actions">
         <IconButton icon={Settings2} title={t("Tulajdonságok megjelenítése")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
@@ -671,6 +722,10 @@ function App({ project }) {
         <button type="button" className="button primary" disabled={Boolean(rendering)} onClick={startRender}>
           <Play size={14} fill="currentColor" /><span>{rendering ? `${Math.round(rendering.progress)}%` : t("Renderelés")}</span>
         </button>
+        {rendering && <button type="button" className="button stop-render" aria-label={t("Renderelés leállítása")} title={t("Renderelés leállítása")}
+          disabled={rendering.stopping} onClick={stopRender}>
+          <Square size={12} fill="currentColor" aria-hidden="true" /><span>{t("Leállítás")}</span>
+        </button>}
       </div>}
     </header>
 
@@ -679,9 +734,13 @@ function App({ project }) {
         <div className="sidebar-top"><LayoutGrid size={16} /><strong>{t("Munkaterület")}</strong><IconButton icon={fullView ? X : PanelLeft} title={t("Oldalsáv elrejtése")} onClick={() => fullView ? setTemporaryPanel(null) : setSidebar(false)} /></div>
         <div className="project-nav"><Folder size={16} /><span>{name || project.name}</span><span className={`status-dot ${dirty ? 'dirty' : ''}`} title={dirty ? t("Módosítások várnak mentésre") : t("Mentve")} /></div>
         <div className="sidebar-title"><span>{t("KÁRTYATÁR")}</span><Grid3X3 size={13} /></div>
-        <div className="palette">{nodeKinds.map((type) => <button type="button" className="palette-item" key={type} draggable onDragStart={(event) => { event.dataTransfer.setData('application/present-fflow', type); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => addNode(type)} title={t("{0} hozzáadása", t(label[type]))}>
-          <NodeIcon type={type} /><span className="palette-text"><strong>{t(label[type])}</strong><small>{t(descriptions[type])}</small></span><Plus className="palette-plus" size={15} />
-        </button>)}</div>
+        <div className="palette">{paletteGroups.map((group) => <details className="palette-group" key={group.id} open={!closedPalette.has(group.id)}
+          onToggle={(event) => togglePaletteGroup(group.id, event.currentTarget.open)}>
+          <summary><ChevronRight size={14} aria-hidden="true" /><span>{t(group.title)}</span><small>{group.kinds.length}</small></summary>
+          <div className="palette-list">{group.kinds.map((type) => <button type="button" className="palette-item" key={type} draggable onDragStart={(event) => { event.dataTransfer.setData('application/present-fflow', type); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => addNode(type)} title={t("{0} hozzáadása", t(label[type]))}>
+            <NodeIcon type={type} /><span className="palette-text"><strong>{t(label[type])}</strong><small>{t(descriptions[type])}</small></span><Plus className="palette-plus" size={15} />
+          </button>)}</div>
+        </details>)}</div>
         <div className="sidebar-bottom">
           {fullView && <button type="button" disabled={Boolean(rendering)} onClick={() => { setTemporaryPanel(null); openExample(); }}><LayoutTemplate size={16} /> {t("Mintaprojekt megnyitása")}</button>}
           {project.previousStarter && <button type="button" disabled={Boolean(rendering)} onClick={openPreviousStarter}><History size={16} /> {t("Régi mentés megnyitása")}</button>}

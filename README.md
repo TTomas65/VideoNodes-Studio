@@ -12,6 +12,15 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 
 ## Version history
 
+### 0.47 Beta — 2026-12-26
+
+- Added the [Audio visualizer card](#audio-visualizer). Connect an Audio card and choose from eight audio-reactive effects, each with its own shape, color, size, and motion settings. The visualizer has a decorative backdrop on its card and in its editor, and is transparent over the media below in the Video Editor, renders, the Video player, and HTML exports.
+- In the Video Editor, the visualizer is a single clip with a waveform. Move it, split it, fade it, or mute it like an audio clip, and the picture follows the sound.
+- Added the [Layer Effect card](#layer-effect) with six glass and distortion effects: Striped glass, Liquid glass, Wave warp, Frosted glass, Color prism, and Water ripples. Apply it to a connected source, or place it in the Video Editor as an adjustment layer over the tracks below.
+- Added three [transitions](#scenes-transitions-and-audio): **Hex pigment swap**, **Hex shatter and reassemble**, and **Liquid reveal**.
+- Added a **Stop** button with a red glow to the header while a video renders. Stopping discards the unfinished file and leaves the workspace ready for the next render.
+- Grouped the card library into collapsible **Text**, **Images and videos**, **Audio**, **Effects**, and **Exports** sections. The browser remembers which sections are closed.
+
 ### 0.46 Beta — 2026-12-25
 
 - Added 39 procedural PBR presets to the new **VideoNodes Studio · Factory materials** collection below the Caldera collection. The new materials include perforated steel, open wire meshes, crushed crystal glass, carbon fiber, fabric, wood, and ceramic tiles.
@@ -94,7 +103,7 @@ Each connected scene gets its length from its source and timeline settings. For 
 
 ## Canvas and cards
 
-Click or drag a card from the library to add it. Drag between compatible output and input ports to connect cards. Drag a card by its header to move it and use its bottom-right corner to resize it. Click the midpoint of a connection to reveal its delete command, or select a card or connection and press `Delete`.
+The card library is divided into **Text**, **Images and videos**, **Audio**, **Effects**, and **Exports**. Click a section heading to open or close it. Click or drag a card from the library to add it. Drag between compatible output and input ports to connect cards. Drag a card by its header to move it and use its bottom-right corner to resize it. Click the midpoint of a connection to reveal its delete command, or select a card or connection and press `Delete`.
 
 Use the minimap, canvas search, zoom, and fit controls to navigate a large graph. Auto-arrange aligns cards to the grid and lays out each group before positioning it on the canvas. You can group a marquee selection of cards and give the group a name and a translucent color. The connection control switches between curved cables and right-angle routing. Highlights travel along active connections during live preview and rendering. **Undo** and **Redo** in the canvas toolbar keep up to 40 edits for the open project.
 
@@ -162,6 +171,31 @@ Combine connected cards and imported images, video, and audio on a layered timel
 
 The masking toolbox uses SAM 2.1 to cut out an object from a still image or track it through a video. The cutout goes on a separate foreground layer, so you can place an animated caption behind a person or object. Masking requires a compatible WebGPU device and downloads model weights when first used.
 
+## Audio visualizer
+
+Connect an **Audio** card with an uploaded file to the **Audio visualizer** card. Its output can be connected once the audio input is wired. Choose an effect by its icon in **Edit visualizer**:
+
+| Effect | Looks |
+| --- | --- |
+| **Bar equalizer** | Solid bars, LED segments, dot columns, or a square grid, rising from a baseline or mirrored around the middle |
+| **Needle waveform** | Fine needles, soft spindles, or dotted lines |
+| **Ribbon waves** | Mesh threads, translucent surfaces, or clean lines |
+| **Particle wave** | A surface of particles or a twisted ribbon |
+| **Neon lines** | Smooth or sharp glowing lines |
+| **Circular equalizer** | Radial lines, dots, or rings, with optional side waves |
+| **Dot sphere** | A rotating sphere of dots that changes shape with the sound |
+| **Light curtain** | Beams of light or an aurora |
+
+Every effect offers single, multiple, or gradient colors, along with sensitivity, smoothing, size, position, glow, and opacity. The decorative backdrop is for editing only. Connect the output to **Video Editor**, **FFmpeg Render**, the **Video player**, or the **Featured media** input of **HTML export**, where the visualizer is transparent over what lies behind it. In FFmpeg Render, connect a Background card if you want something other than black behind it.
+
+The visualizer carries its own sound into the Video Editor and renders, so the same Audio card does not need a second connection to the renderer's audio input. In the Video Editor, split the clip and delete a part to shorten it.
+
+## Layer Effect
+
+Connect a Background, AI Image Generation, Text, 3D Texts, 3D Ribbon Text, Video Editor, or Image and video animation card to **Layer Effect**, then open **Edit layer effect**. Pick one of six styles, tune its refraction, movement, and other controls, and set the size, position, soft edge, and strength of the affected area. The output connects to the Video Editor, FFmpeg Render, the Video player, or the Featured media input of HTML export.
+
+Without a connected source, the card can be added to the Video Editor as an adjustment layer. It then filters the tracks below it for the length of its clip.
+
 ## Backgrounds
 
 ![The background editor with an animated amethyst pattern and thumbnails for procedural designs and Vanta.js effects](docs/screenshots/generated-backgrounds.jpg)
@@ -190,7 +224,7 @@ Image effects include looping zoom and waves, lighting and color modulation, mon
 
 The FFmpeg Render card starts with four numbered scene inputs and one audio input. Use the **+** controls to add more. Connect title cards or compositions to the scene inputs. The renderer follows their numeric order and skips empty inputs.
 
-Connect a Transition card to the numbered transition port between scenes. Use **Edit transitions** to compare animated A/B examples such as dissolve, spin, shatter, and page turn. Adjust the duration from 0.1 to 5 seconds and tune the effect’s direction, easing, or other controls. The transition overlaps the outgoing and incoming scenes, which reduces their combined running time.
+Connect a Transition card to the numbered transition port between scenes. Use **Edit transitions** to compare animated A/B examples such as dissolve, spin, shatter, page turn, **Hex pigment swap**, **Hex shatter and reassemble**, and **Liquid reveal**. Adjust the duration from 0.1 to 5 seconds and tune the effect’s direction, easing, or other controls. The transition overlaps the outgoing and incoming scenes, which reduces their combined running time.
 
 In **Edit videos**:
 
@@ -209,6 +243,8 @@ In **Edit videos**:
 | Encoder | Automatic acceleration (default) or FFmpeg with explicit CRF |
 | Quality | Quick preview, Balanced, or Studio quality. FFmpeg uses CRF 26, 20, or 15 respectively. The browser encoder uses a target bitrate scaled to resolution, frame rate, and quality. |
 
+While a video renders, **Stop** in the header cancels the export. The unfinished video is discarded, and a previously finished one stays available.
+
 The blue bars show progress for individual scenes and the full export. Media Motion, Video Editor, and FFmpeg Render use a shared WebGPU compositor when available, with Canvas 2D as a fallback. Automatic export tries the browser's hardware-preferred WebCodecs encoder for the selected format and falls back to FFmpeg when needed. **Browser capabilities → Last render** shows the compositor and encoder used. High resolutions, concurrent video streams, and complex effects still affect playback and export speed. The Video player shows the live timeline before export and the finished video after rendering. Use its controls to seek, loop, enter fullscreen, or download the file.
 
 ## HTML export
@@ -220,7 +256,7 @@ Add **HTML export** from the card library and connect the cards for your page. T
 | **Brand** | A Text card supplies the brand name beside the logo. Its text takes precedence over the name entered in the editor. |
 | **Headline** | A Text, 3D Texts, or 3D Ribbon Text card supplies the main animated heading. |
 | **Subtitle** | A Text, 3D Texts, or 3D Ribbon Text card supplies a separate animated subtitle. |
-| **Featured media** | Connect Background, AI Image Generation, Image and video animation, or Video Editor. The layout determines where the media appears. |
+| **Featured media** | Connect Background, AI Image Generation, Image and video animation, Video Editor, Layer Effect, or Audio visualizer. The layout determines where the media appears. |
 | **Extra layer** | A Text, 3D Texts, or 3D Ribbon Text card animates over the entire width of the header, above the other content, using its own position and motion settings. |
 | **Background** | A Background or AI Image Generation card supplies the page background behind the featured media. |
 
@@ -228,7 +264,7 @@ Open **Edit** and choose **Cinema**, **Cinema 2**, **Cinema 3**, **Split screen*
 
 Use the desktop and mobile views to check the layout. You can upload a PNG logo, edit its link, set an accent color and background dimming, and add an optional call-to-action and About section. The built-in gradient serves as the background when no background card is connected. Turn it off with **Show built-in background**. Animation begins automatically, and the playback icon can pause, resume, or replay it. Use **Show playback icon** to control whether the icon appears.
 
-**Preview** opens the page in a separate browser window. **Save as HTML** downloads one self-contained file with the playback engine, styles, and embedded media. Open the file directly in a compatible browser, or upload it to a static web host. The exported media plays without audio. 3D text requires WebGL, and fonts installed locally may render differently on another device. Embedded video files include their original footage, including sections trimmed or masked in the project.
+**Preview** opens the page in a separate browser window. **Save as HTML** downloads one self-contained file with the playback engine, styles, and embedded media. Open the file directly in a compatible browser, or upload it to a static web host. The exported media plays without audio. An audio visualizer keeps moving with the analyzed sound, and the audio file itself is not embedded. 3D text requires WebGL, and fonts installed locally may render differently on another device. Embedded video files include their original footage, including sections trimmed or masked in the project.
 
 ## Projects, presets, and storage
 

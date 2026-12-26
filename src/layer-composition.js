@@ -9,7 +9,8 @@ export const defaultMaskFeather = 12;
 export const defaultLayerEditor = { ports: 3, clips: [] };
 export const layerPort = (index) => `layer-${String(index + 1).padStart(2, '0')}`;
 export const layerTrackId = (clip) => clip.trackId ?? clip.id;
-export const isVisualLayer = ({ kind }) => isSpatialText(kind) || ['image', 'video', 'text', 'background', 'mediaMotion'].includes(kind);
+export const isVisualLayer = ({ kind, adjustment }) =>
+  !adjustment && (isSpatialText(kind) || ['image', 'video', 'text', 'background', 'mediaMotion', 'layerEffect', 'effectSample', 'audioVisual'].includes(kind));
 export const compositionLayers = (composition) => (composition?.layers ?? []).flatMap((clip) =>
   clip.disabled ? [] : clip.composition ? compositionLayers(clip.composition) : [clip]);
 
@@ -61,21 +62,21 @@ export function readLayerEditor(value) {
   return { ports, clips };
 }
 
-export const canSplitLayer = (kind) => kind === 'audio' || kind === 'video';
+export const canSplitLayer = (kind) => kind === 'audio' || kind === 'video' || kind === 'audioVisual';
+export const isSoundClip = (kind) => kind === 'audio' || kind === 'audioVisual';
 
 const cache = new WeakMap();
 
 function addTransitionTracks(layout, transitions, byPort) {
-  const kindOf = (clip) => clip.file?.kind ?? byPort.get(clip.port)?.kind;
   for (const transition of transitions) {
     let first = -1;
     let previousTrack;
     let used = false;
     let at = layout.length;
     for (const [index, edit] of layout.entries()) {
-      const kind = kindOf(edit);
-      if (kind === 'transition') used = true;
-      if (!isVisualLayer({ kind }) || layerTrackId(edit) === previousTrack) continue;
+      const source = edit.file ?? byPort.get(edit.port);
+      if (source?.kind === 'transition') used = true;
+      if (!source || !isVisualLayer(source) || layerTrackId(edit) === previousTrack) continue;
       if (previousTrack && !used) { at = index; break; }
       if (first < 0) first = index;
       previousTrack = layerTrackId(edit);
@@ -142,7 +143,7 @@ export function layerFramePlan(composition, time, fps) {
   return composition.layers.flatMap((clip) => {
     const transition = active.get(clip.id);
     if (transition) return [transition];
-    return !clip.disabled && isVisualLayer(clip) && !reserved.has(layerTrackId(clip)) && !hidden.has(clip.id) && layerAt(clip, time)
+    return !clip.disabled && (clip.adjustment || isVisualLayer(clip)) && !reserved.has(layerTrackId(clip)) && !hidden.has(clip.id) && layerAt(clip, time)
       ? [{ clip, time }] : [];
   });
 }
@@ -152,7 +153,8 @@ export function makeLayerComposition(settings, sources) {
   if (previous?.sources.length === sources.length && sources.every((source, index) => {
     const old = previous.sources[index];
     return source.port === old.port && source.id === old.id && source.data === old.data &&
-      source.background === old.background && source.backgroundId === old.backgroundId && source.composition === old.composition;
+      source.background === old.background && source.backgroundId === old.backgroundId &&
+      source.composition === old.composition && source.adjustment === old.adjustment;
   })) return previous.composition;
 
   const byPort = new Map(sources.map((source) => [source.port, source]));
@@ -170,6 +172,10 @@ export function makeLayerComposition(settings, sources) {
     const kind = file?.kind ?? source?.kind;
     const data = source?.data;
     const composition = source?.composition;
+    if (source?.adjustment) {
+      const duration = edit.duration ?? 4;
+      return [{ ...edit, edit, kind, adjustment: source.adjustment, duration, end: start + duration }];
+    }
     if (composition) {
       if (!composition.duration) return [];
       const duration = edit.duration ?? composition.duration;
@@ -177,10 +183,10 @@ export function makeLayerComposition(settings, sources) {
     }
     if ((kind === 'text' || isSpatialText(kind)) && !data.text.trim()) return [];
     const length = file?.duration ?? (kind === 'text' ? captionDuration(data)
-      : isSpatialText(kind) ? spatialTextDuration(kind, data) : kind === 'audio' ? data.duration : kind === 'transition' ? data.seconds : 0);
+      : isSpatialText(kind) ? spatialTextDuration(kind, data) : isSoundClip(kind) ? data.duration : kind === 'transition' ? data.seconds : 0);
     const timedMedia = canSplitLayer(kind);
     const available = length - offset;
-    if (timedMedia && (available <= 0 || (kind === 'audio' && !file && !data.file))) return [];
+    if (timedMedia && (available <= 0 || (isSoundClip(kind) && !file && !data.file))) return [];
     const duration = timedMedia ? Math.min(available, edit.duration ?? available)
       : edit.duration ?? (kind === 'text' || isSpatialText(kind) || kind === 'transition' ? Math.max(clipFrame, length) : kind === 'image' ? 4 : 0);
     return [{ ...edit, edit, kind, data, background: source?.background, backgroundId: source?.backgroundId, duration, end: start + duration }];
@@ -206,10 +212,13 @@ export function makeLayerComposition(settings, sources) {
 export function layerSound(clip) {
   if (hasVideoSound(clip) && !videoSoundMuted(clip)) return { file: clip.file };
   if (clip.kind === 'audio' && !clip.disabled) return clip.file ? { file: clip.file } : clip.data;
+  if (clip.kind === 'audioVisual' && !videoSoundMuted(clip) && clip.data.file) return { file: clip.data.file };
   return null;
 }
 
 export const hasVideoSound = (clip) => clip.kind === 'video' && clip.file?.hasAudio === true;
+// Azok a klipek, amelyek hangja a sáv hangszóró gombjával némítható.
+export const hasMutableSound = (clip) => hasVideoSound(clip) || clip.kind === 'audioVisual';
 export const videoSoundMuted = (clip) => clip.audioMuted ?? Boolean(clip.mask);
 
 export function makeMaskedLayer(clip, { id, mask, start, duration, feather }) {

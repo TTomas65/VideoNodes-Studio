@@ -2,7 +2,7 @@ export const htmlPorts = [
   { id: 'brand', label: 'Márkanév', hint: '2D szöveg', types: ['text'] },
   { id: 'headline', label: 'Főcím', hint: '2D / 3D', types: ['text', 'text3d'] },
   { id: 'subtitle', label: 'Alcím', hint: '2D / 3D', types: ['text', 'text3d'] },
-  { id: 'media', label: 'Kiemelt média', hint: 'Kép vagy kompozíció', types: ['background', 'aiImage', 'mediaMotion', 'layerEditor'] },
+  { id: 'media', label: 'Kiemelt média', hint: 'Kép vagy kompozíció', types: ['background', 'aiImage', 'mediaMotion', 'layerEditor', 'layerEffect', 'audioVisual'] },
   { id: 'extra', label: 'Extra réteg', hint: '2D / 3D', types: ['text', 'text3d'] },
   { id: 'background', label: 'Háttér', hint: 'Háttér vagy AI-kép', types: ['background', 'aiImage'] },
 ];

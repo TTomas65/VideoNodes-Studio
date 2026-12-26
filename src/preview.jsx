@@ -7,15 +7,17 @@ import { makeScene, makeTimelineScene } from './scene';
 import { getCompositorEngine } from './gpu-compositor';
 import { loadCaptionFonts } from './caption-fonts';
 import { timelineBackgrounds, timelineCaptions } from './timeline';
+import { drawLayerEffect } from './layer-effect-render';
 
 // Opening a long media bin should not start a full set of decoders alongside playback.
 const thumbnailLanes = [Promise.resolve(), Promise.resolve()];
 
-export function Preview({ text, timeline, settings, background, time, idleTime, duration, size, interaction, canvasEvents, layerEdit, onReady, playing = false, motionProxies, snapshot = false, transparent = false, label = t("Animáció előnézete") }) {
+export function Preview({ text, timeline, settings, background, time, idleTime, duration, size, interaction, canvasEvents, layerEdit, onReady, playing = false, motionProxies, snapshot = false, transparent = false, displayEffect, label = t("Animáció előnézete") }) {
   const canvas = useRef(null);
   const gpuCanvas = useRef(null);
+  const effectCanvas = useRef(null);
   const draw = useRef(null);
-  const latestFrame = useRef({ time, interaction, idleTime, layerEdit, playing });
+  const latestFrame = useRef({ time, interaction, idleTime, layerEdit, playing, displayEffect });
   const readyCallback = useRef(onReady);
   readyCallback.current = onReady;
   const interactive = Boolean(interaction);
@@ -63,14 +65,14 @@ export function Preview({ text, timeline, settings, background, time, idleTime, 
           decoding = true;
           try {
             while (current && next) {
-              const { time, interaction, idleTime, layerEdit, playing } = next;
+              const { time, interaction, idleTime, layerEdit, playing, displayEffect } = next;
               next = null;
               if (preparedTime !== time || preparedPlaying !== playing) {
                 await paint.prepare(time, playing);
                 preparedTime = time;
                 preparedPlaying = playing;
               }
-              if (current) presented(paint(time, interaction, idleTime, layerEdit));
+              if (current) presented(paint(time, interaction, idleTime, layerEdit), displayEffect, idleTime ?? time);
             }
           } catch (issue) {
             if (current) {
@@ -81,13 +83,22 @@ export function Preview({ text, timeline, settings, background, time, idleTime, 
             decoding = false;
           }
         } : (frame) => {
-          try { presented(paint(frame.time, frame.interaction, frame.idleTime, frame.layerEdit)); } catch (issue) { report(issue); }
+          try { presented(paint(frame.time, frame.interaction, frame.idleTime, frame.layerEdit), frame.displayEffect, frame.idleTime ?? frame.time); }
+          catch (issue) { report(issue); }
         };
-        function presented(direct) {
+        function presented(direct, visualEffect, effectTime) {
           if (failed) { failed = false; setError(null); }
-          const visible = direct || canvas.current;
-          canvas.current.hidden = Boolean(direct);
-          if (gpuCanvas.current) gpuCanvas.current.hidden = !direct;
+          let visible = direct || canvas.current;
+          const result = visualEffect && effectCanvas.current;
+          if (result) {
+            const target = result.getContext('2d');
+            target.clearRect(0, 0, width, height);
+            drawLayerEffect(target, visible, visualEffect, effectTime);
+            visible = result;
+          }
+          canvas.current.hidden = visible !== canvas.current;
+          if (gpuCanvas.current) gpuCanvas.current.hidden = visible !== gpuCanvas.current;
+          if (effectCanvas.current) effectCanvas.current.hidden = visible !== effectCanvas.current;
           const backend = paint.backend?.() ?? 'Canvas 2D';
           if (visible.dataset.renderer !== backend) visible.dataset.renderer = backend;
           firstFrame();
@@ -115,11 +126,12 @@ export function Preview({ text, timeline, settings, background, time, idleTime, 
     snapshot ? time : undefined]);
 
   useEffect(() => {
-    latestFrame.current = { time, interaction, idleTime, layerEdit, playing };
+    latestFrame.current = { time, interaction, idleTime, layerEdit, playing, displayEffect };
     draw.current?.(latestFrame.current);
-  }, [time, interaction, idleTime, layerEdit, playing]);
+  }, [time, interaction, idleTime, layerEdit, playing, displayEffect]);
   const props = { width, height, 'aria-label': error ? t(error) : label, 'data-preview-surface': '', 'data-alpha-preview': transparent || undefined, ...canvasEvents };
   return <><canvas ref={canvas} {...props} />
     {timeline && !snapshot && <canvas ref={gpuCanvas} hidden {...props} />}
+    {displayEffect && <canvas ref={effectCanvas} hidden {...props} />}
     {error && <span className="preview-status" role="status">{t(error)}</span>}</>;
 }

@@ -12,7 +12,10 @@ import { paintTypewriterLine } from './caption-typewriter';
 import { applyCaptionKeyframes, captionExtensionFor } from './caption-extension';
 import { createLayerMedia } from './layer-media';
 import { compositionLayers, layerFramePlan } from './layer-composition';
-import { clipVisualEffect } from './layer-effects';
+import { drawLayerEffect, paintLayerEffectSample } from './layer-effect-render';
+import { clipSoundGain, clipVisualEffect } from './layer-effects';
+import { loadVisualAnalysis, visualAnalysis } from './audio-visual-analysis';
+import { drawAudioVisual } from './audio-visual-render';
 import { mediaMotionFrames } from './media-motion';
 import { galleryEffects } from './media-motion-gallery';
 import { createMotionVideoPreview } from './media-motion-preview';
@@ -475,8 +478,8 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
   let maskCanvas;
   let effectSurfaces;
   let backgroundCanvas;
-  let motionCanvas;
-  let motionPainter;
+  let nestedCanvas;
+  let nestedPainter;
   const drawers = new WeakMap();
 
   function drawMedia(clip, time, media, box) {
@@ -545,12 +548,20 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
       }
 
       if (transformedBackdrop) context.drawImage(backgroundCanvas, 0, 0);
+      if (clip.kind === 'effectSample') paintLayerEffectSample(context);
+      if (clip.kind === 'audioVisual') {
+        const elapsed = idleTime === undefined ? local : idleTime % clip.duration;
+        drawAudioVisual(context, clip.data, visualAnalysis(clip.data), clip.offset + elapsed,
+          { gain: clipSoundGain(clip, elapsed), frameWidth: width, frameHeight: height });
+      }
       if (clip.composition) {
-        motionCanvas ??= layerSurface(width, height);
-        motionPainter ??= makeMotionPainter(motionCanvas, images, fps, spiral);
-        clearFrame(motionCanvas, true);
-        motionPainter(nestedMotionItems(clip, time, fps, canvas).reverse(), media?.frames);
-        context.drawImage(motionCanvas, 0, 0);
+        nestedCanvas ??= layerSurface(width, height);
+        nestedPainter ??= makeCompositionPainter(nestedCanvas, images, fps, spiral);
+        clearFrame(nestedCanvas, true);
+        const local = nestedCompositionTime(clip, time, fps);
+        nestedPainter(clip.composition, local, media?.frames, idleTime, undefined, nestedItems(clip, time, fps, canvas),
+          idleTime ?? clipTime(clip, time));
+        context.drawImage(nestedCanvas, 0, 0);
       }
       if (caption) caption(Math.min(idleTime === undefined ? local : idleTime % clip.duration, timing.duration));
       if (media?.model) {
@@ -606,12 +617,22 @@ function makeLayerMixer(canvas, images, fps, spiral) {
 const compositionPlan = (composition, time, fps, viewport) =>
   composition.motion ? mediaMotionFrames(composition, time, viewport) : layerFramePlan(composition, time, fps);
 
-function nestedMotionItems(clip, time, fps, viewport) {
+const clipTime = (clip, time) => Math.max(0, time - clip.start) + clip.offset;
+
+function nestedCompositionTime(clip, time, fps) {
   const { composition } = clip;
   const last = Math.max(0, Math.ceil(composition.duration * fps - 1e-8) - 1) / fps;
-  const local = Math.max(0, time - clip.start) + clip.offset;
-  const items = mediaMotionFrames(composition, Math.min(last, local), viewport);
-  if (local > last) for (const item of items) item.moving = false;
+  return Math.min(last, clipTime(clip, time));
+}
+
+function nestedItems(clip, time, fps, viewport) {
+  const local = nestedCompositionTime(clip, time, fps);
+  const items = compositionPlan(clip.composition, local, fps, viewport);
+  const elapsed = clipTime(clip, time);
+  if (elapsed > local) for (const item of items) {
+    item.moving = false;
+    if (clip.composition.layerEffect && item.clip.kind === 'background') item.time = elapsed;
+  }
   return items;
 }
 
@@ -647,6 +668,40 @@ function makeMotionPainter(canvas, images, fps, spiral) {
     const surface = spiral?.draw(items, item => source(item, frames), canvas);
     if (surface) context.drawImage(surface, 0, 0);
     else for (const item of items) paintMotionPanel(context, source(item, frames), item.panel, canvas.width, canvas.height);
+  };
+}
+
+function makeCompositionPainter(canvas, images, fps, spiral) {
+  const context = canvas.getContext('2d');
+  const drawLayer = makeLayerDrawers(canvas, images, fps, spiral);
+  const mixLayers = makeLayerMixer(canvas, images, fps, spiral);
+  const drawMotion = makeMotionPainter(canvas, images, fps, spiral);
+  let source, paintSource, lowerLayers;
+  return function paint(composition, time, frames, idleTime, edit, items = compositionPlan(composition, time, fps, canvas),
+    effectTime = idleTime ?? time, isolate = true) {
+    if (isolate && (composition.layerEffect || items.some(({ clip }) => clip.adjustment))) {
+      source ??= layerSurface(canvas.width, canvas.height);
+      paintSource ??= makeCompositionPainter(source, images, fps, spiral);
+      clearFrame(source, true);
+      paintSource(composition, time, frames, idleTime, edit, items, effectTime, false);
+      if (composition.layerEffect) drawLayerEffect(context, source, composition.layerEffect, effectTime);
+      else context.drawImage(source, 0, 0);
+      return;
+    }
+    const backToFront = [...items].reverse();
+    if (composition.motion) drawMotion(backToFront, frames);
+    else for (const item of backToFront) {
+      if (item.from) context.drawImage(mixLayers(item, time, frames, idleTime, edit), 0, 0);
+      else if (item.clip.adjustment) {
+        const { clip } = item;
+        if (clip.adjustment.area.opacity === 0) continue;
+        lowerLayers ??= layerSurface(canvas.width, canvas.height);
+        clearFrame(lowerLayers, true);
+        lowerLayers.getContext('2d').drawImage(canvas, 0, 0);
+        clearFrame(canvas, true);
+        drawLayerEffect(context, lowerLayers, clip.adjustment, idleTime ?? clipTime(clip, item.time));
+      } else drawLayer(item, frames, idleTime, edit);
+    }
   };
 }
 
@@ -700,7 +755,7 @@ function makeGpuTimelinePainter(canvas, timeline, images, transparent, engine, d
     const transform = edit?.id === clip.id ? edit.transform : clip.transform;
     const pose = transform && { x: .5 + transform.x, y: .5 + transform.y, angle: transform.rotation * Math.PI / 180, scale: transform.scale };
     if (clip.composition) {
-      const items = nestedMotionItems(clip, time, timeline.fps, canvas).reverse();
+      const items = nestedItems(clip, time, timeline.fps, canvas).reverse();
       const framesForItems = frames?.get(clip)?.frames;
       if (drawSpiral(items, framesForItems, clip, pose)) return;
       nested ??= gpuSurface(engine, width, height);
@@ -754,10 +809,7 @@ function makeGpuTimelinePainter(canvas, timeline, images, transparent, engine, d
 
 function makeTimelinePainter(canvas, timeline, images, transparent, spiral) {
   const titles = timeline.scenes.map(({ text, timing }) => text ? prepareText(canvas, text, timing) : null);
-  const context = canvas.getContext('2d');
-  const drawLayer = makeLayerDrawers(canvas, images, timeline.fps, spiral);
-  const mixLayers = makeLayerMixer(canvas, images, timeline.fps, spiral);
-  const drawMotion = makeMotionPainter(canvas, images, timeline.fps, spiral);
+  const drawComposition = makeCompositionPainter(canvas, images, timeline.fps, spiral);
   let activeBackground;
   let drawBackground;
   return (index, time, mediaFrames, idleTime, layerEdit) => {
@@ -770,13 +822,7 @@ function makeTimelinePainter(canvas, timeline, images, transparent, spiral) {
     drawBackground(Math.max(0, time - scene.backgroundStart / timeline.fps));
     if (scene.composition) {
       const local = Math.max(0, time - scene.start / timeline.fps);
-      const frames = mediaFrames.get(index);
-      const items = compositionPlan(scene.composition, local, timeline.fps, canvas).reverse();
-      if (scene.composition.motion) drawMotion(items, frames);
-      else for (const item of items) {
-        if (item.from) context.drawImage(mixLayers(item, local, frames, idleTime, layerEdit), 0, 0);
-        else drawLayer(item, frames, idleTime, layerEdit);
-      }
+      drawComposition(scene.composition, local, mediaFrames.get(index), idleTime, layerEdit);
     }
     if (titles[index] && ((scene.contentEnd ?? scene.end) === scene.end || time * timeline.fps + 1e-7 < scene.contentEnd)) {
       titles[index](sceneTime(scene, timeline.fps, time));
@@ -786,13 +832,15 @@ function makeTimelinePainter(canvas, timeline, images, transparent, spiral) {
 
 export function makeTimelineScene(canvas, timeline, images, { transparent = false, engine, preview = false, display, motionProxies, embeddedMasks } = {}) {
   const painters = [];
-  const motions = timeline.scenes.flatMap(({ composition }) => [
-    composition?.motion, ...(composition?.layers.flatMap(clip => clip.disabled ? [] : [clip.composition?.motion]) ?? []),
-  ]).filter(Boolean);
+  const surfacePlan = (composition) => composition ? [composition, ...composition.layers.flatMap(clip =>
+    clip.disabled ? [] : surfacePlan(clip.composition))] : [];
+  const compositions = timeline.scenes.flatMap(({ composition }) => surfacePlan(composition));
+  const motions = compositions.map(({ motion }) => motion).filter(Boolean);
   const usesMesh = effect => effect === 'spiral' || Object.hasOwn(galleryEffects, effect);
   const spiral = motions.some(({ effect }) => usesMesh(effect)) ? makeSpiralPainter() : null;
   const spiralLoading = spiral && loadSpiralView();
-  let enabled = Boolean(engine?.usable);
+  let enabled = Boolean(engine?.usable && !compositions.some(({ layerEffect, layers }) =>
+    layerEffect || layers.some(clip => !clip.disabled && clip.adjustment)));
   let usedGpu = false;
   let usedCanvas = false;
   function painter(target) {
@@ -824,6 +872,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
   const motionVideo = preview && (engine?.videoPipeline || spiral) && motions.length && media ? createMotionVideoPreview(motionProxies) : null;
   const masks = clips.some(({ mask }) => mask) ? createVideoMaskReaders(embeddedMasks) : null;
   const hasSpatialText = clips.some(({ kind }) => isSpatialText(kind));
+  const visuals = clips.filter(({ kind }) => kind === 'audioVisual');
   const models = new Map();
   const videoPosters = new Map();
   let posterQueue = Promise.resolve();
@@ -877,21 +926,31 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
     drawTransition(context, transition.effect, outgoing.canvas, incoming.canvas,
       (time * timeline.fps - transition.start) / (transition.end - transition.start), transition.options, transparent);
   };
-  if (media || hasSpatialText || spiral) {
+  if (media || hasSpatialText || spiral || visuals.length) {
     paint.prepare = async (at, playing = false) => {
       if (spiralLoading) await spiralLoading;
+      if (visuals.length) await Promise.all(visuals.map(({ data }) => loadVisualAnalysis(data)));
       const { time, index, transition } = position(at);
       const liveVideo = playing && ((enabled && engine?.usable) || spiral) && at <= time + 1e-7 ? motionVideo : null;
       const active = (transition ? [index, index + 1] : [index]).map((sceneIndex) => {
         const { composition, start } = timeline.scenes[sceneIndex];
         const local = Math.max(0, time - start / timeline.fps);
-        const items = composition ? compositionPlan(composition, local, timeline.fps, canvas).flatMap((item) => item.from ? [item.from, item.to] : [item]) : [];
-        const groups = [{ scope: sceneIndex, frames: [] }];
-        for (const item of items) {
-          const { clip } = item;
-          if (clip.composition) groups.push({ scope: [sceneIndex, clip.id], clip, frames: nestedMotionItems(clip, item.time, timeline.fps, canvas) });
-          else groups[0].frames.push(item);
+        const groups = [];
+        function visit(items, scope, parent, owner) {
+          const index = groups.length;
+          const frames = [];
+          groups.push({ scope, frames, parent, clip: owner });
+          const seen = new Set();
+          for (const item of items.flatMap(item => item.from ? [item.from, item.to] : [item])) {
+            const { clip } = item;
+            if (!clip.composition) frames.push(item);
+            else if (!seen.has(clip)) {
+              seen.add(clip);
+              visit(nestedItems(clip, item.time, timeline.fps, canvas), [scope, clip.id], index, clip);
+            }
+          }
         }
+        visit(composition ? compositionPlan(composition, local, timeline.fps, canvas) : [], sceneIndex);
         return [sceneIndex, groups];
       });
       const groups = active.flatMap(([, groups]) => groups);
@@ -938,9 +997,11 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
         return new Map(results);
       }
       const entries = await Promise.all(active.map(async ([sceneIndex, groups]) => {
-        const [frames, ...nested] = await Promise.all(groups.map(prepareGroup));
-        nested.forEach((items, index) => frames.set(groups[index + 1].clip, { frames: items }));
-        return [sceneIndex, frames];
+        const frames = await Promise.all(groups.map(prepareGroup));
+        groups.forEach(({ parent, clip }, index) => {
+          if (parent !== undefined) frames[parent].set(clip, { frames: frames[index] });
+        });
+        return [sceneIndex, frames[0]];
       }));
       mediaFrames = new Map(entries);
     };

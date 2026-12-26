@@ -13,7 +13,7 @@ const fileKey = 'videonodes:file:';
 const hiddenKey = 'videonodes:hidden:';
 const format = 'VideoNodes';
 const maxPresetFileSize = 42_000_000;
-const cardKinds = ['text3d', 'ribbonText', 'background', 'aiImage', 'texture', 'layerEditor', 'mediaMotion', 'transition', 'audio', 'render', 'video', 'html'];
+const cardKinds = ['text3d', 'ribbonText', 'background', 'aiImage', 'texture', 'layerEditor', 'layerEffect', 'audioVisual', 'mediaMotion', 'transition', 'audio', 'render', 'video', 'html'];
 const fileKinds = ['project', 'text-style', 'text-card', 'text-extension', 'text3d-shape', ...cardKinds, 'background-extension'];
 const nodeKinds = new Set(['text', 'diffusion', ...cardKinds]);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);

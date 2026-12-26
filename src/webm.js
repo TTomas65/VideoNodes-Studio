@@ -6,16 +6,27 @@ async function openWebmEngine() {
   return LibAV.LibAV({ yesthreads: false });
 }
 
-export async function encodeOpus(audio) {
+export async function encodeOpus(audio, signal) {
   const engine = await openWebmEngine();
+  let stop;
+  // A terminated LibAV worker leaves its pending calls unanswered, so stop waiting for them.
+  const stopped = new Promise((_, reject) => {
+    stop = () => reject(signal.reason);
+    signal?.addEventListener('abort', stop);
+  });
   const output = 'sound.webm';
-  try {
+  const encode = async () => {
     await engine.mkreadaheadfile('sound.flac', audio);
     const result = await engine.ffmpeg('-hide_banner', '-loglevel', 'error', '-i', 'sound.flac',
       '-c:a', 'libopus', '-b:a', '128k', output);
     if (result !== 0) throw new Error('A WebM hangsáv kódolása sikertelen.');
     return new Blob([await engine.readFile(output)], { type: 'audio/webm' });
+  };
+  try {
+    signal?.throwIfAborted();
+    return await Promise.race([encode(), stopped]);
   } finally {
+    signal?.removeEventListener('abort', stop);
     engine.terminate();
   }
 }

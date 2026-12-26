@@ -1,9 +1,10 @@
 import { audioFadeCurves } from './audio-timeline';
+import { isSoundClip } from './layer-composition.js';
 import { readTransitionTuning, transitionEffects } from './transitions';
 
 export const clipPhases = ['entrance', 'exit'];
 export const canAnimateClip = ({ kind }) => kind === 'video' || kind === 'image';
-export const clipEffectName = (clip, phase) => clip.kind === 'audio'
+export const clipEffectName = (clip, phase) => isSoundClip(clip.kind)
   ? (phase === 'entrance' ? 'Hang felerősödése' : 'Hang lehalkulása')
   : (phase === 'entrance' ? 'Megjelenés' : 'Eltűnés');
 export const clipTransitions = Object.fromEntries(
@@ -26,12 +27,20 @@ export function readLayerEffects(value) {
 }
 
 export function clipPhase(clip, phase) {
-  const choices = clip.kind === 'audio' ? audioFadeCurves : canAnimateClip(clip) ? clipTransitions : null;
+  const choices = isSoundClip(clip.kind) ? audioFadeCurves : canAnimateClip(clip) ? clipTransitions : null;
   const settings = clip.effects?.[phase];
   if (!settings || !choices || !Object.hasOwn(choices, settings.effect)) return null;
   const opposite = clip.effects?.[phase === 'entrance' ? 'exit' : 'entrance'];
   const total = settings.seconds + (opposite && Object.hasOwn(choices, opposite.effect) ? opposite.seconds : 0);
   return { ...settings, seconds: settings.seconds * Math.min(1, clip.duration / total) };
+}
+
+// A hangklip be- és lekeverésének pillanatnyi szorzója a klip elejétől mérve.
+export function clipSoundGain(clip, elapsed) {
+  const enter = clipPhase(clip, 'entrance');
+  const exit = clipPhase(clip, 'exit');
+  const ramp = (phase, value) => audioFadeCurves[phase.effect].gain(Math.max(0, Math.min(1, value)));
+  return (enter ? ramp(enter, elapsed / enter.seconds) : 1) * (exit ? ramp(exit, (clip.duration - elapsed) / exit.seconds) : 1);
 }
 
 export function clipVisualEffect(clip, time, fps) {

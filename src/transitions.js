@@ -1,4 +1,6 @@
 import { hexColor, range } from './background';
+import { drawHexShatter } from './hex-shatter-transition';
+import { drawOrganicTransition } from './organic-transitions';
 import { drawTileFlip } from './tile-flip-transition';
 
 export const transitionEffects = {
@@ -12,6 +14,9 @@ export const transitionEffects = {
   zoom: 'Nagyításos váltás',
   dip: 'Elsötétítés',
   tileFlip: 'Rácsos kártyafordítás',
+  hexPigment: 'Hatszögletű pigmentváltás',
+  hexShatter: 'Hatszögletű széthullás',
+  liquidMask: 'Folyadékos felfedés',
 };
 export const maxTransitionSeconds = 5;
 
@@ -42,6 +47,38 @@ export const transitionFields = {
     { key: 'gridWidth', label: 'Rácsvonal vastagsága', min: 1, max: 8, value: 3, unit: ' px' },
     { key: 'gridTime', label: 'Rácsfázisok hossza', min: 8, max: 30, value: 18, unit: '%' },
     { key: 'flipTime', label: 'Kártyafordulás hossza', min: 15, max: 55, value: 30, unit: '%' },
+  ],
+  hexPigment: [
+    { key: 'direction', label: 'Pigmenthullám iránya', value: 'center', choices: {
+      center: 'Középről kifelé', right: 'Balról jobbra', left: 'Jobbról balra', down: 'Fentről lefelé', up: 'Lentről felfelé',
+    } },
+    { key: 'density', label: 'Pigmentszemcsék sűrűsége', min: 24, max: 180, value: 92 },
+    { key: 'scatter', label: 'Pigmentszóródás', min: 0, max: 100, value: 54, unit: '%' },
+    { key: 'band', label: 'Pigmenthullám szélessége', min: 12, max: 80, value: 51, unit: '%' },
+    { key: 'glow', label: 'Pigmentek csillogása', min: 0, max: 100, value: 68, unit: '%' },
+  ],
+  hexShatter: [
+    { key: 'pieceSize', label: 'Hatszögdarab mérete', min: 2, max: 26, value: 7, unit: '%' },
+    { key: 'spread', label: 'Szétsodródás', min: 10, max: 150, value: 79, unit: '%' },
+    { key: 'windDirection', label: 'Szél iránya', value: 'right', choices: {
+      right: 'Balról jobbra', left: 'Jobbról balra', down: 'Fentről lefelé', up: 'Lentről felfelé',
+    } },
+    { key: 'wind', label: 'Szél erőssége', min: 0, max: 100, value: 48, unit: '%' },
+    { key: 'fall', label: 'Zuhanás erőssége', min: 0, max: 100, value: 61, unit: '%' },
+    { key: 'turbulence', label: 'Örvénylés', min: 0, max: 100, value: 67, unit: '%' },
+    { key: 'spin', label: 'Darabok forgása', min: 0, max: 100, value: 54, unit: '%' },
+    { key: 'background', label: 'Háttér a darabok mögött', value: '#000000', color: true },
+  ],
+  liquidMask: [
+    { key: 'path', label: 'Automatikus mozgáspálya', value: 'horizontal', choices: {
+      horizontal: 'Vízszintes hullám', reverse: 'Fordított vízszintes hullám', vertical: 'Függőleges hullám',
+      spiral: 'Kifelé nyíló spirál', figureEight: 'Fekvő nyolcas',
+    } },
+    { key: 'width', label: 'Folyadéknyom szélessége', min: 4, max: 45, value: 15, unit: '%' },
+    { key: 'wobble', label: 'Perem hullámzása', min: 0, max: 100, value: 52, unit: '%' },
+    { key: 'refraction', label: 'Perem fénytörése', min: 0, max: 100, value: 62, unit: '%' },
+    { key: 'softness', label: 'Perem életlensége', min: 0, max: 100, value: 38, unit: '%' },
+    { key: 'spread', label: 'Szétterülés kezdete', min: 30, max: 78, value: 55, unit: '%' },
   ],
 };
 
@@ -134,6 +171,13 @@ export function drawTransition(ctx, effect, outgoing, incoming, progress, option
   const eased = easeTransition(amount, settings.curve);
   ctx.save();
   switch (effect) {
+    case 'hexShatter':
+      drawHexShatter(ctx, outgoing, incoming, eased, settings);
+      break;
+    case 'hexPigment':
+    case 'liquidMask':
+      drawOrganicTransition(ctx, effect, outgoing, incoming, eased, settings);
+      break;
     case 'tileFlip':
       drawTileFlip(ctx, outgoing, incoming, eased, settings);
       break;

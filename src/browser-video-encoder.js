@@ -1,7 +1,7 @@
 import { writeMuxedVideo } from './render-output';
 
 // WebCodecs accepts the canvas directly. The muxer applies backpressure instead of accumulating raw frames.
-export async function tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame }) {
+export async function tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, settings, report, prepareFrame, signal }) {
   if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') return null;
   const { VideoSample, VideoSampleSource, canEncodeVideo } = await import('mediabunny');
   const { width, height } = canvas;
@@ -20,6 +20,7 @@ export async function tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, 
       output.addVideoTrack(source, { frameRate: settings.fps });
       await output.start();
       for (let index = 0; index < frameCount; index++) {
+        signal?.throwIfAborted();
         if (!index || needsFrame(index)) {
           drawing = true;
           await prepareFrame(async () => {
@@ -39,6 +40,7 @@ export async function tryBrowserEncoder({ canvas, draw, frameCount, needsFrame, 
       }
     });
   } catch (issue) {
+    signal?.throwIfAborted();
     if (drawing || !encoding || ['QuotaExceededError', 'NotAllowedError'].includes(issue.name)) throw issue;
     return null; // Driver rejected the actual encode. Restart via FFmpeg with the requested quality.
   } finally { sample?.close(); }
