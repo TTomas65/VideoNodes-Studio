@@ -1,3 +1,4 @@
+import { paintRainFallback, rainShader, rainUniforms, setRainUniforms } from './layer-effect-rain';
 import { layerEffectOptions, layerEffects } from './layer-effect-settings';
 
 const vertexSource = `
@@ -62,6 +63,8 @@ const fragmentSource = `
     return smoothstep(.16, .84, cloud);
   }
 
+  ${rainShader}
+
   void main() {
     vec4 original = image(uv);
     float blend = coverage();
@@ -111,6 +114,8 @@ const fragmentSource = `
     } else if (mode == 4) {
       float facet = fract(dot(p, axis) * optics.x + time * .18) - .5;
       color = spectral(uv + axis / size * facet * optics.z * .12, across / size * optics.w * (.016 + abs(facet) * .039));
+    } else if (mode == 6) {
+      color = rain(p, time);
     } else {
       vec2 delta = (uv - area.xy) * size;
       float radius = length(delta);
@@ -154,7 +159,7 @@ function makeStage(bucket) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const uniforms = Object.fromEntries(['frame', 'areaMix', 'area', 'optics', 'detail', 'tint', 'mode'].map(name =>
+  const uniforms = Object.fromEntries(['frame', 'areaMix', 'area', 'optics', 'detail', 'tint', 'mode', ...rainUniforms].map(name =>
     [name, gl.getUniformLocation(program, name)]));
   return { canvas, gl, uniforms, limit: gl.getParameter(gl.MAX_TEXTURE_SIZE), width: 0, height: 0 };
 }
@@ -186,6 +191,7 @@ function shade(source, settings, options, time) {
   gl.uniform4f(u.detail, shape, (options.edge ?? 0) / 100,
     (options.shine ?? options.veiling ?? 0) / 100, time);
   gl.uniform3fv(u.tint, tintChannels(options.tint).map(value => value / 255));
+  if (effect === 'rain') setRainUniforms(gl, u, options);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   return canvas;
 }
@@ -264,7 +270,9 @@ function paintFallback(destination, source, settings, options, time) {
   context.beginPath();
   context.rect(x, y, ...size);
   context.clip();
-  if (settings.effect === 'frost') {
+  if (settings.effect === 'rain') {
+    paintRainFallback(context, source, options, time);
+  } else if (settings.effect === 'frost') {
     context.filter = `blur(${unit * options.blur / 3700}px)`;
     context.drawImage(source, 0, 0);
     context.filter = 'none';

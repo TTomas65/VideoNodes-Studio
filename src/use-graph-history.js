@@ -7,7 +7,7 @@ const sameList = (left, right, matches) => left.length === right.length && left.
 function sameGraph(before, after) {
   return before.wireStyle === after.wireStyle
     && sameList(before.nodes, after.nodes, (a, b) => a.id === b.id && a.type === b.type && a.data === b.data
-      && a.width === b.width && a.position.x === b.position.x && a.position.y === b.position.y)
+      && a.width === b.width && a.pinned === b.pinned && a.position.x === b.position.x && a.position.y === b.position.y)
     && sameList(before.edges, after.edges, (a, b) => a.id === b.id && a.source === b.source && a.target === b.target
       && a.sourceHandle === b.sourceHandle && a.targetHandle === b.targetHandle && a.type === b.type)
     && sameList(before.groups, after.groups, (a, b) => a.id === b.id && a.name === b.name && a.color === b.color

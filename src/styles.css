@@ -1111,7 +1111,7 @@ dialog[data-editor-expanded][open] { width: calc(100vw - 20px); height: calc(100
   .header-repository { width: 28px; height: 28px; }
   .header-search { height: 28px; padding: 0 8px; gap: 6px; }
   .header-search input { font-size: 11px; }
-  :is(.load-button, .save-button) span, .editor-breadcrumb { display: none; }
+  :is(.new-button, .load-button, .save-button) span, .editor-breadcrumb { display: none; }
   .editor-bar { gap: 7px; padding-inline: 8px; }
   .flow-canvas .react-flow__minimap { width: 95px; height: 57px; }
 }
@@ -1277,3 +1277,29 @@ canvas[data-preview-surface][hidden] { display: none !important; }
   50% { box-shadow: 0 0 0 1px #ff3b4eb3, 0 0 16px #ff2d42, 0 0 34px #ff2d4299, inset 0 0 12px #ff2d428c; }
 }
 @media (prefers-reduced-motion: reduce) { .button.stop-render, .compact-actions .icon-button.stop-render { animation: none; } }
+
+/* Card menu, pinned cards and the new workflow question */
+.card-menu { position: fixed; z-index: 40; display: grid; min-width: 210px; padding: 5px; color: var(--text); border: 1px solid #727b8a; border-radius: 9px; background: #262a32; box-shadow: 0 12px 36px #000a, inset 0 1px #ffffff24; }
+.card-menu-title { padding: 4px 9px 6px; font-size: 11px; color: var(--secondary); text-transform: uppercase; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.card-menu button { display: flex; align-items: center; gap: 9px; padding: 7px 9px; font-size: 13px; text-align: left; color: inherit; background: transparent; border: 0; border-radius: 5px; }
+.card-menu button:hover:not(:disabled), .card-menu button:focus-visible { background: #ffffff14; }
+.card-menu button:disabled { opacity: .38; cursor: default; }
+.card-menu .card-menu-delete { color: #f0c3c1; }
+.card-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.react-flow__node.is-pinned::before { content: ''; position: absolute; top: -1px; left: 14px; right: 14px; height: 3px; z-index: 2; border-radius: 3px; pointer-events: none; background: #ff3b4e; box-shadow: 0 0 6px #ff2d42, 0 0 14px #ff2d42cc, 0 -2px 20px #ff2d4280; }
+.react-flow__node.is-pinned .node-header { cursor: default; }
+.new-workflow-dialog { width: min(440px, calc(100vw - 20px)); padding: 15px; color: var(--text); border: 1px solid #727b8a; border-radius: 10px; background: #262a32; box-shadow: 0 12px 36px #000a, inset 0 1px #ffffff24; }
+.new-workflow-dialog::backdrop { background: #090c1399; }
+.new-workflow-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.new-workflow-dialog h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.new-workflow-dialog p { margin: 14px 0 18px; font-size: 13px; line-height: 1.5; }
+.new-workflow-dialog footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.new-workflow-dialog footer .button { gap: 6px; }
+.new-workflow-dialog .new-workflow-discard { color: #f0c3c1; }
+@media (max-width: 1150px) { .new-button span { display: none; } }
+/* The extra header button needs the room; the editor bar keeps its own inspector toggle. */
+@media (max-width: 900px) {
+  .top-actions { gap: 4px; }
+  .top-actions > .icon-button { display: none; }
+  .top-actions > .button { min-width: 0; padding-inline: 8px; }
+}

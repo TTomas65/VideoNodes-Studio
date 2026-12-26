@@ -5,6 +5,20 @@ const tint = (initial) => ({ key: 'tint', label: 'Árnyalat', initial, color: tr
 const speed = slider('speed', 'Mozgás sebessége', -150, 150, 35);
 const angle = slider('angle', 'Forgatási szög', -180, 180, 25, '°');
 
+const choice = (key, label, choices, presets) => ({ key, label, choices, presets, initial: Object.keys(choices)[0] });
+
+// A rain mode sets these together; each stays adjustable afterwards.
+const rainPreset = (amount, size, droplets, trail, meander, wind, refraction, shine, blur, fog, splash, lightning, speed) =>
+  ({ amount, size, droplets, trail, meander, wind, refraction, shine, blur, fog, splash, lightning, speed });
+const rainPresets = {
+  window: rainPreset(55, 45, 55, 55, 55, 4, 60, 65, 30, 25, 35, 0, 60),
+  drizzle: rainPreset(10, 22, 90, 25, 35, 0, 50, 55, 22, 32, 20, 0, 30),
+  storm: rainPreset(95, 55, 70, 80, 45, 18, 70, 70, 40, 18, 80, 70, 140),
+  streams: rainPreset(80, 55, 30, 70, 75, 3, 75, 75, 20, 15, 10, 0, 85),
+  misty: rainPreset(40, 55, 30, 100, 60, 2, 65, 55, 55, 85, 10, 0, 40),
+};
+const rainSlider = (key, label, min = 0, max = 100, unit = '%') => slider(key, label, min, max, rainPresets.window[key], unit);
+
 export const layerEffects = {
   striped: { code: 0, label: 'Csíkozott üveg', fields: [
     slider('frequency', 'Csíkok sűrűsége', 2, 65, 12, ''), angle,
@@ -33,6 +47,17 @@ export const layerEffects = {
     slider('frequency', 'Gyűrűk sűrűsége', 1, 22, 7, ''), slider('amplitude', 'Hullám amplitúdója', 0, 100, 39),
     slider('shine', 'Fényfodrok', 0, 100, 27), speed,
   ] },
+  rain: { code: 6, label: 'Esőcseppek az üvegen', fields: [
+    choice('rainMode', 'Eső módja', { window: 'Eső az ablakon', drizzle: 'Szitáló permet', storm: 'Zivatar',
+      streams: 'Csorgó vízfolyamok', misty: 'Párás ablak' }, rainPresets),
+    rainSlider('amount', 'Lecsorgó cseppek mennyisége'), rainSlider('size', 'Cseppek mérete'),
+    rainSlider('droplets', 'Megtapadt cseppek'), rainSlider('trail', 'Vízcsík hossza'),
+    rainSlider('meander', 'Kanyargás'), rainSlider('wind', 'Szél dőlése', -45, 45, '°'),
+    rainSlider('refraction', 'Fénytörés'), rainSlider('shine', 'Csillogás'),
+    rainSlider('blur', 'Háttér életlensége'), rainSlider('fog', 'Pára az üvegen'),
+    rainSlider('splash', 'Becsapódás gyűrűi'), rainSlider('lightning', 'Villámlás'),
+    tint('#c4d6e6'), rainSlider('speed', 'Esés sebessége', 0, 200),
+  ] },
 };
 
 export const layerEffectArea = [
@@ -42,8 +67,9 @@ export const layerEffectArea = [
 ];
 
 function readFields(fields, values) {
-  return Object.fromEntries(fields.map(({ key, color, min, max, initial }) => {
+  return Object.fromEntries(fields.map(({ key, color, choices, min, max, initial }) => {
     const value = values?.[key];
+    if (choices) return [key, typeof value === 'string' && Object.hasOwn(choices, value) ? value : initial];
     return [key, color ? (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : initial)
       : Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : initial];
   }));

@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Aperture, Droplets, Layers3, Move, ScanLine, Triangle, Waves, X } from 'lucide-react';
+import { Aperture, CloudRain, Droplets, Layers3, Move, ScanLine, Triangle, Waves, X } from 'lucide-react';
 import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
-import { Color } from './fields';
+import { Color, Select } from './fields';
 import { formatNumber, t } from './i18n';
 import { defaultLayerEffect, layerEffectArea, layerEffectOptions, layerEffects, readLayerEffect } from './layer-effect-settings';
 import { drawLayerEffect, paintLayerEffectSample } from './layer-effect-render';
@@ -12,19 +12,30 @@ import { RangeInput } from './range-input';
 import { makeTimeline } from './timeline';
 import './layer-effect.css';
 
-const icons = { striped: ScanLine, liquid: Droplets, warp: Waves, frost: Layers3, prism: Triangle, ripples: Aperture };
+const icons = { striped: ScanLine, liquid: Droplets, warp: Waves, frost: Layers3, prism: Triangle, ripples: Aperture, rain: CloudRain };
 
 function EffectIcon({ effect, source }) {
   const image = useRef(null);
   const Icon = icons[effect];
   useEffect(() => {
-    drawLayerEffect(image.current.getContext('2d'), source, { ...defaultLayerEffect, effect }, .8);
+    const context = image.current.getContext('2d');
+    const settings = { ...defaultLayerEffect, effect };
+    if (effect !== 'rain') { drawLayerEffect(context, source, settings, .8); return; }
+    // Drops are too fine for a thumbnail, so it shows a magnified part of a larger frame.
+    const large = Object.assign(document.createElement('canvas'), { width: source.width * 3, height: source.height * 3 });
+    const sample = Object.assign(document.createElement('canvas'), { width: large.width, height: large.height });
+    paintLayerEffectSample(sample.getContext('2d'));
+    drawLayerEffect(large.getContext('2d'), sample, { ...settings, tuning: { rain: { size: 90, blur: 10, fog: 10 } } }, .8);
+    context.drawImage(large, source.width, source.height, source.width, source.height, 0, 0, source.width, source.height);
   }, [effect, source]);
   return <span className="layer-effect-icon" aria-hidden="true"><canvas ref={image} width={source.width} height={source.height} /><Icon size={16} /></span>;
 }
 
 function EffectField({ field, value, onChange }) {
   const label = t(field.label);
+  if (field.choices) return <label className="field">{label}<Select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+    {Object.entries(field.choices).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
+  </Select></label>;
   if (field.color) return <label className="field field-inline">{label}<Color label={label} value={value} onChange={onChange} /></label>;
   return <label className="background-slider">
     <span>{label}<span>{value}{field.unit}</span></span>
@@ -84,8 +95,8 @@ export default function LayerEffectDialog({ data, editor, composition, settings,
   useEffect(() => { dialog.current.showModal(); }, []);
   const apply = () => onApply(readLayerEffect(draft));
   const area = (next) => setDraft(current => ({ ...current, area: { ...current.area, ...next } }));
-  const tune = (key, value) => setDraft(current => ({ ...current,
-    tuning: { ...current.tuning, [current.effect]: { ...current.tuning[current.effect], [key]: value } },
+  const tune = (key, value, preset) => setDraft(current => ({ ...current,
+    tuning: { ...current.tuning, [current.effect]: { ...current.tuning[current.effect], ...preset, [key]: value } },
   }));
 
   return createPortal(<dialog ref={dialog} className="gradient-dialog layer-effect-dialog" aria-labelledby={heading}
@@ -130,7 +141,7 @@ export default function LayerEffectDialog({ data, editor, composition, settings,
             <input type="checkbox" checked={draft[animationKey]} onChange={event => setDraft(current => ({ ...current, [animationKey]: event.target.checked }))} />{t('Animált effekt')}
           </label>}
           {layerEffects[draft.effect].fields.map(field => <EffectField key={field.key} field={field} value={options[field.key]}
-            onChange={value => tune(field.key, value)} />)}
+            onChange={value => tune(field.key, value, field.presets?.[value])} />)}
         </section>
         <section>
           <h3>{t('Hatásterület')}</h3>

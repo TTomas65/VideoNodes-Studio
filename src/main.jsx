@@ -2,14 +2,14 @@ import { countLabel, formatDate, formatNumber, languages, locale, message, setLa
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
-import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Redo2, Save, Search, Settings, Settings2, Square, Terminal, Trash2, Undo2, X } from 'lucide-react';
+import { Activity, AlignHorizontalDistributeCenter, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CircleHelp, Command, CornerDownRight, FileVideo, FilePlus2, Focus, Folder, FolderOpen, Github, Grid3X3, Group, History, Layers3, LayoutGrid, LayoutTemplate, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, PanelsTopLeft, Play, Plus, Redo2, Save, Search, Settings, Settings2, Square, Terminal, Trash2, Undo2, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '@xyflow/react/dist/style.css';
 import './styles.css';
 import brandIcon from '../ikons/Logo3D.png';
 import { descriptions, edgeTypes, GraphContext, NodeIcon, nodeTypes } from './nodes';
-import { backgroundImagePort, canConnect, cardMaxWidth, cardWidths, defaults, edgeType, formats, isCompositionCard, label, localizeDefaultCaption, makeExample, makeNode, minCardWidths, portIndex, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
+import { backgroundImagePort, canConnect, cardMaxWidth, cardWidths, defaults, duplicateCard, edgeType, formats, isCompositionCard, label, localizeDefaultCaption, makeExample, makeNode, minCardWidths, pinCard, portIndex, renderSignalEdges, renderSignature, renderSources, resolutions, sameRenderSignature, scenePort, serialize } from './project';
 import { captionEffects, captionPhases, phaseFor } from './caption-motion';
 import { usableBackground } from './background';
 import { getInitialProject, readPortableProject, saveProject } from './project-storage';
@@ -25,6 +25,7 @@ import { arrangeCards, canvasDot, canvasGrid, cardArrangements, cardHeights } fr
 import { CardGroupDialog, CardGroupOverlay } from './card-group-overlay';
 import { defaultGroupColor, defaultGroupOpacity, nextGroupName, withoutGroupMembers } from './card-groups';
 import { Select } from './fields';
+import { CardContextMenu, NewWorkflowDialog } from './card-actions';
 import { backgroundCapabilityIssue, renderCapabilityIssue } from './browser-capabilities';
 import { SystemDiagnostics, useBrowserCapabilities } from './system-diagnostics';
 import { EditorNavigationContext } from './editor-navigation';
@@ -56,13 +57,18 @@ function readClosedPaletteGroups() {
 }
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.47 Beta';
+const version = '0.48 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
   if (!render) return null;
   return renderSignature(render.data, renderSources(id, nodes, edges));
 };
+
+function newWorkflowName(at = new Date()) {
+  const two = (value) => String(value).padStart(2, '0');
+  return `New_Project_${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}_${two(at.getHours())}${two(at.getMinutes())}`;
+}
 
 function saveFile(url, filename) {
   const link = document.createElement('a');
@@ -121,6 +127,8 @@ function App({ project }) {
   const [toast, setToast] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [cardMenu, setCardMenu] = useState(null);
+  const [confirmNew, setConfirmNew] = useState(false);
   const [editor, setEditor] = useState(null);
   const editorNodeId = editor?.id ?? null;
   const setEditorNodeId = (id) => setEditor(id ? { id } : null);
@@ -160,6 +168,7 @@ function App({ project }) {
   const selected = nodes.find((node) => node.selected);
   const selectedEdge = edges.find((edge) => edge.selected);
   const menuGroup = groupMenu && groups.find((group) => group.id === groupMenu.id);
+  const menuCard = cardMenu && nodes.find((node) => node.id === cardMenu.id);
   const result = Object.values(outputs).at(-1);
   const overallProgress = rendering?.progress ?? (result ? 100 : undefined);
   const availableRenderer = nodes.find((node) => node.type === 'render' && edges.some(({ target }) => target === node.id));
@@ -256,6 +265,7 @@ function App({ project }) {
       setToast(status);
       announce(status, 'success');
       if (!remembered) announce('A böngésző nem tudta megjegyezni az indítóprojektet.', 'info');
+      return true;
     } catch (error) {
       setToast(error.uiMessage ?? (error.message || "A projekt mentése sikertelen."));
       announce(message('Mentési hiba · {0}', error.uiMessage ?? message(error.message || 'Ismeretlen hiba')), 'error');
@@ -326,7 +336,11 @@ function App({ project }) {
 
   function arrangeWorkspace() {
     const mode = arrangementModes[arrangement];
-    const arranged = arrangeCards(nodes, edges, groups, mode);
+    let arranged = arrangeCards(nodes, edges, groups, mode);
+    if (arranged !== nodes) {
+      const places = new Map(nodes.map((node) => [node.id, node.position]));
+      arranged = arranged.map((node) => node.pinned ? { ...node, position: places.get(node.id) } : node);
+    }
     if (arranged !== nodes) {
       setNodes(arranged);
       setDirty(true);
@@ -352,7 +366,7 @@ function App({ project }) {
     setGroupMoving(true);
     setNodes((previous) => previous.map((card) => {
       const start = positions.get(card.id);
-      return start ? { ...card, position: { x: start.x + dx, y: start.y + dy } } : card;
+      return start && !card.pinned ? { ...card, position: { x: start.x + dx, y: start.y + dy } } : card;
     }));
     setDirty(true);
   }
@@ -470,21 +484,56 @@ function App({ project }) {
     announce(message('Kártya törölve · {0}', message(label[node.type])));
   }
 
+  // Moves a new card below whatever already stands in its column.
+  function clearOfCards(position, width, height) {
+    const gap = 32;
+    const nearby = nodes.filter((node) => position.x < node.position.x + (node.measured?.width ?? node.width) + gap && position.x + width + gap > node.position.x)
+      .sort((a, b) => a.position.y - b.position.y);
+    for (const node of nearby) {
+      const bottom = node.position.y + (node.measured?.height ?? cardHeights[node.type]) + gap;
+      if (position.y < bottom && position.y + height + gap > node.position.y) position.y = bottom;
+    }
+    return position;
+  }
+
+  function duplicateNode(id) {
+    const source = nodes.find((item) => item.id === id);
+    if (!source) return;
+    const width = source.measured?.width ?? source.width;
+    const height = source.measured?.height ?? cardHeights[source.type];
+    const position = clearOfCards({ x: Math.round(source.position.x + width + 32), y: source.position.y }, width, height);
+    const node = { ...duplicateCard(source, position), selected: true };
+    setNodes((old) => [...old.map((item) => ({ ...item, selected: false })), node]);
+    setEdges((old) => old.map((edge) => ({ ...edge, selected: false })));
+    setDirty(true);
+    announce(message('Kártya duplikálva · {0}', message(label[source.type])));
+  }
+
+  function pinNode(id, pinned) {
+    const node = nodes.find((item) => item.id === id);
+    if (!node) return;
+    setNodes((old) => old.map((item) => item.id === id ? pinCard(item, pinned) : item));
+    setDirty(true);
+    announce(message(pinned ? 'Kártya rögzítve · {0}' : 'Rögzítés feloldva · {0}', message(label[node.type])));
+  }
+
+  function openCardMenu(event, node) {
+    const target = event.target;
+    // The card's own header, or the card itself when the menu key is used on a focused card.
+    if (target.closest('dialog') || !(target.closest('.node-header') || target.classList.contains('react-flow__node'))) return;
+    event.preventDefault();
+    const box = target.getBoundingClientRect();
+    const pointer = event.clientX || event.clientY;
+    setCardMenu({ id: node.id, x: pointer ? event.clientX : box.left + 12, y: pointer ? event.clientY : box.top + 12 });
+  }
+
   function addNode(type, dropPosition) {
     if (!Object.hasOwn(label, type)) return;
     const box = canvas.current.getBoundingClientRect();
     const center = flow.screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     const width = cardWidths[type];
     const position = dropPosition ?? { x: Math.round(center.x - width / 2), y: Math.round(center.y - 80) };
-    if (!dropPosition) {
-      const gap = 32;
-      const nearby = nodes.filter((node) => position.x < node.position.x + (node.measured?.width ?? node.width) + gap && position.x + width + gap > node.position.x)
-        .sort((a, b) => a.position.y - b.position.y);
-      for (const node of nearby) {
-        const bottom = node.position.y + (node.measured?.height ?? cardHeights[node.type]) + gap;
-        if (position.y < bottom && position.y + cardHeights[type] + gap > node.position.y) position.y = bottom;
-      }
-    }
+    if (!dropPosition) clearOfCards(position, width, cardHeights[type]);
     const node = { ...makeNode(type, position), selected: true };
     setNodes((old) => [...old.map((item) => ({ ...item, selected: false })), node]);
     setEdges((old) => old.map((edge) => ({ ...edge, selected: false })));
@@ -536,6 +585,7 @@ function App({ project }) {
     setGroupMode(false);
     setFinishGroupSelection(false);
     setGroupMenu(null);
+    setCardMenu(null);
     setEditorNodeId(null);
     setWireStyle(next.wireStyle);
     setRendered((state) => ({ ...state, outputs: {} }));
@@ -545,6 +595,22 @@ function App({ project }) {
       if (next.viewport) flow.setViewport(next.viewport);
       else flow.fitView(fitOptions);
     });
+  }
+
+  function clearWorkflow() {
+    loadProject({ name: newWorkflowName(), nodes: [], edges: [], groups: [], wireStyle, viewport: { x: 0, y: 0, zoom: 1 } });
+    announce('Új, üres munkafolyamat létrehozva.', 'success');
+    setToast('Új, üres munkafolyamat létrehozva.');
+  }
+
+  function startNewWorkflow() {
+    if (dirty && nodes.length) setConfirmNew(true);
+    else clearWorkflow();
+  }
+
+  async function saveThenClear() {
+    // A failed or cancelled save keeps the canvas as it is.
+    if (await save()) clearWorkflow();
   }
 
   function openExample() {
@@ -708,6 +774,7 @@ function App({ project }) {
         <IconButton icon={PanelRight} title={t("Tulajdonságpanel")} aria-pressed={showInspector} onClick={() => toggleTemporaryPanel('inspector')} />
         <IconButton icon={Terminal} title={t("Konzol")} aria-pressed={showConsole} onClick={() => toggleTemporaryPanel('console')} />
         <IconButton icon={Search} title={t("Keresés a vásznon")} onClick={() => searchInput.current.focus()} />
+        <IconButton icon={FilePlus2} title={t("Új munkafolyamat")} disabled={Boolean(rendering) || isSaving} onClick={startNewWorkflow} />
         <IconButton icon={FolderOpen} title={t("Betöltés")} aria-haspopup="dialog" onClick={() => setGalleryOpen(true)} />
         <IconButton icon={Save} title={isSaving ? t("Mentés folyamatban") : t("Mentés")} disabled={isSaving} onClick={save} />
         <IconButton icon={rendering ? Activity : Play} className="compact-render" title={rendering ? t("Renderelés · {0}%", Math.round(rendering.progress)) : t("Renderelés")} disabled={Boolean(rendering)} onClick={startRender} />
@@ -715,6 +782,9 @@ function App({ project }) {
         <IconButton icon={Minimize2} title={t("Vissza az alapnézetbe")} ref={viewButton} onClick={() => changeView(false)} />
       </div> : <div className="top-actions">
         <IconButton icon={Settings2} title={t("Tulajdonságok megjelenítése")} aria-pressed={inspector} onClick={() => setInspector(!inspector)} />
+        <button type="button" className="button new-button" aria-label={t("Új munkafolyamat")} title={t("Új munkafolyamat")} disabled={Boolean(rendering) || isSaving} onClick={startNewWorkflow}>
+          <FilePlus2 size={15} /><span>{t("Új munkafolyamat")}</span>
+        </button>
         <button type="button" className="button load-button" aria-label={t("Betöltés")} aria-haspopup="dialog" onClick={() => setGalleryOpen(true)}>
           <FolderOpen size={15} /><span>{t("Betöltés")}</span>
         </button>
@@ -773,13 +843,14 @@ function App({ project }) {
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               defaultViewport={project.viewport}
               minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false}
-              deleteKeyCode={menuGroup || editorNodeId ? null : ['Backspace', 'Delete']}
+              deleteKeyCode={menuGroup || menuCard || editorNodeId ? null : ['Backspace', 'Delete']}
               onBeforeDelete={() => !editorNodeId && !document.querySelector('dialog[open]')}
               zoomOnDoubleClick={false} onMove={(_, viewport) => setZoom(viewport.zoom)} onInit={(instance) => setZoom(instance.getZoom())}
               selectionOnDrag={groupMode} selectionMode={groupMode ? SelectionMode.Partial : SelectionMode.Full} panOnDrag={!groupMode}
               onSelectionEnd={() => { if (groupMode) setFinishGroupSelection(true); }}
               onPaneClick={fullView ? () => setTemporaryPanel(null) : undefined}
               onNodesChange={handleNodesChange}
+              onNodeContextMenu={openCardMenu}
               onEdgesChange={(changes) => { if (changes.some(({ type }) => type === 'remove')) setDirty(true); changeEdges(changes); }}
               isValidConnection={(connection) => canConnect(connection, nodes, edges)}
               onConnect={(connection) => { setEdges((old) => canConnect(connection, nodes, old) ? addEdge({ ...connection, type: edgeType }, old) : old); setDirty(true); announce("Kapcsolat létrehozva."); }}
@@ -879,6 +950,10 @@ function App({ project }) {
     <input hidden ref={importInput} type="file" accept={libraryFileAccept} onChange={importProject} />
     {galleryOpen && <BackupGallery onSelect={(next, entry) => loadImportedProject(next, entry.source === 'starter' ? starterFit : undefined)}
       onImportFile={() => importInput.current.click()} onClose={() => setGalleryOpen(false)} />}
+    {menuCard && <CardContextMenu x={cardMenu.x} y={cardMenu.y} title={t(label[menuCard.type])} pinned={Boolean(menuCard.pinned)}
+      onDuplicate={() => duplicateNode(menuCard.id)} onDelete={() => deleteNode(menuCard.id)} onPin={(pinned) => pinNode(menuCard.id, pinned)}
+      onClose={() => setCardMenu(null)} />}
+    {confirmNew && <NewWorkflowDialog onSave={saveThenClear} onDiscard={clearWorkflow} onClose={() => setConfirmNew(false)} />}
     {menuGroup && <CardGroupDialog key={menuGroup.id} group={menuGroup} anchor={groupMenu.anchor} onClose={() => setGroupMenu(null)}
       onApply={updateGroup} onDissolve={dissolveGroup} />}
     <dialog ref={help} className="help-dialog"><header><h2>{t("A munkatér használata")}</h2><IconButton icon={X} title={t("Súgó bezárása")} onClick={() => help.current.close()} /></header>

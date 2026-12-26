@@ -151,6 +151,21 @@ export const makeNode = (type, position, id = crypto.randomUUID()) => ({
   width: cardWidths[type],
 });
 
+// A pinned card keeps its place: nothing may drag it, and dragging on it must not pan the canvas either.
+export function pinCard(node, pinned) {
+  const { pinned: _pinned, draggable: _draggable, className: _className, ...card } = node;
+  return pinned ? { ...card, pinned: true, draggable: false, className: 'is-pinned nopan' } : card;
+}
+
+// Copies the containers only, so media files and other objects are shared rather than rebuilt.
+function copyData(value) {
+  if (Array.isArray(value)) return value.map(copyData);
+  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyData(item)]));
+}
+
+export const duplicateCard = (node, position) => ({ ...makeNode(node.type, position), data: copyData(node.data), width: node.width });
+
 export function makeExample() {
   const project = readProject(starter);
   project.name = t(project.name);
@@ -468,8 +483,8 @@ export function outgoingRender(source, nodes, edges) {
 
 export function serialize(name, nodes, edges, viewport, wireStyle, groups = []) {
   return { version: 1, name, viewport, ...(wireStyle === 'orthogonal' && { wireStyle }), ...(groups.length > 0 && { groups }),
-    nodes: nodes.map(({ id, type, position, data, width }) => ({
-    id, type, position, data, width,
+    nodes: nodes.map(({ id, type, position, data, width, pinned }) => ({
+    id, type, position, data, width, ...(pinned && { pinned }),
   })),
     edges: edges.map(({ id, source, target, targetHandle, legacyGap }) =>
       ({ id, source, target, ...(targetHandle && { targetHandle }), ...(legacyGap && { legacyGap }) })) };
@@ -539,7 +554,7 @@ export function readProject(value) {
       seconds: range(data.seconds, 0.1, maxTransitionSeconds, defaults.transition.seconds),
       tuning: readTransitionTuning(data.tuning),
     });
-    nodes.push(node);
+    nodes.push(item.pinned === true ? pinCard(node, true) : node);
   }
   const storedEdges = value.edges.filter((item) => {
     if (!item) throw new Error('A projekt érvénytelen összekötést tartalmaz.');

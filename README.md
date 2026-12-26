@@ -1,5 +1,7 @@
 # VideoNodes Studio
 
+**Version: 0.48 Beta**
+
 ![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
 **VideoNodes is an open-source project in active development!** Development is still in a very early beta stage, and several features can already be used to create engaging video animations.
@@ -11,6 +13,12 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.48 Beta — 2026-12-27
+
+- Added **New workflow** to the header. Start with an empty canvas and choose whether to save or discard unsaved changes when prompted.
+- Added a right-click menu to card headers. Duplicate a card with its settings, delete it, or pin it in place. Pinning survives project saves and restores and keeps the card in place during dragging and auto-arrange.
+- Added **Raindrops** to [Layer Effect](#layer-effect). Choose from five rain modes and adjust the droplets, trails, refraction, mist, or lightning.
 
 ### 0.47 Beta — 2026-12-26
 
@@ -105,6 +113,8 @@ Each connected scene gets its length from its source and timeline settings. For 
 
 The card library is divided into **Text**, **Images and videos**, **Audio**, **Effects**, and **Exports**. Click a section heading to open or close it. Click or drag a card from the library to add it. Drag between compatible output and input ports to connect cards. Drag a card by its header to move it and use its bottom-right corner to resize it. Click the midpoint of a connection to reveal its delete command, or select a card or connection and press `Delete`.
 
+Right-click a card header for **Duplicate**, **Pin**, **Unpin**, and **Delete**. A duplicate starts beside the original with its own settings and ports ready to connect. Pinned cards stay in place when you drag a group or use auto-arrange. Use **New workflow** in the header to clear the canvas and start a blank project.
+
 Use the minimap, canvas search, zoom, and fit controls to navigate a large graph. Auto-arrange aligns cards to the grid and lays out each group before positioning it on the canvas. You can group a marquee selection of cards and give the group a name and a translucent color. The connection control switches between curved cables and right-angle routing. Highlights travel along active connections during live preview and rendering. **Undo** and **Redo** in the canvas toolbar keep up to 40 edits for the open project.
 
 **Expanded panels** controls the sidebars and console together. **Full view** gives the canvas almost the entire screen and keeps essential controls in a compact top bar. The GitHub icon beside the search field opens the project repository in a new tab.
@@ -192,7 +202,9 @@ The visualizer carries its own sound into the Video Editor and renders, so the s
 
 ## Layer Effect
 
-Connect a Background, AI Image Generation, Text, 3D Texts, 3D Ribbon Text, Video Editor, or Image and video animation card to **Layer Effect**, then open **Edit layer effect**. Pick one of six styles, tune its refraction, movement, and other controls, and set the size, position, soft edge, and strength of the affected area. The output connects to the Video Editor, FFmpeg Render, the Video player, or the Featured media input of HTML export.
+Connect a Background, AI Image Generation, Text, 3D Texts, 3D Ribbon Text, Video Editor, or Image and video animation card to **Layer Effect**, then open **Edit layer effect**. Pick one of seven styles, tune its refraction, movement, and other controls, and set the size, position, soft edge, and strength of the affected area. The output connects to the Video Editor, FFmpeg Render, the Video player, or the Featured media input of HTML export.
+
+For **Raindrops**, choose **Rain on the window**, **Fine drizzle**, **Thunderstorm**, **Running rivulets**, or **Misted window**. Each mode sets a starting point for the drop size and density, wind, trails, background blur, and other rain controls.
 
 Without a connected source, the card can be added to the Video Editor as an adjustment layer. It then filters the tracks below it for the length of its clip.
 
