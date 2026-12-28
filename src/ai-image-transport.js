@@ -155,7 +155,7 @@ export function validateAiImageRequest(prompt, aspectRatio, format, references) 
   return description;
 }
 
-export async function requestOpenRouterImages({ token, model, output, prompt, aspectRatio, format, references, signal }) {
+export async function requestOpenRouterImages({ token, model, output, prompt, aspectRatio, format, references, context, signal }) {
   const description = validateAiImageRequest(prompt, aspectRatio, format, references);
   const timeout = AbortSignal.timeout(240000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -164,7 +164,8 @@ export async function requestOpenRouterImages({ token, model, output, prompt, as
     throw localizedError('Nem sikerült ellenőrizni az OpenRouter képgeneráló modelljeit.');
   }
   const modelInfo = discovery.result.data.find((entry) => entry.id === model);
-  const { path, body } = makeRequest(model, modelInfo, output, description, aspectRatio, format, references);
+  const { path, body } = makeRequest(model, modelInfo, output, context ? `${description}\n\n${context}` : description,
+    aspectRatio, format, references);
   const { response, result } = await requestJson(path, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

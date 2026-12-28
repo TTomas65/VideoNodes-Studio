@@ -35,7 +35,7 @@ function dataUrl(blob) {
   });
 }
 
-function referenceAttachment(source, index) {
+export function referenceAttachment(source, index) {
   const [header, bytes] = source.split(',', 2);
   const mimeType = header.slice(5, header.indexOf(';'));
   const extension = mimeType.split('/')[1];
@@ -208,7 +208,7 @@ async function latestResult(rpc, threadId, messageId, projection, signal) {
   }
 }
 
-export async function requestT3Images({ credentials, provider, instance, model, prompt, aspectRatio, format, references, signal }) {
+export async function requestT3Images({ credentials, provider, instance, model, prompt, aspectRatio, format, references, context, signal }) {
   const description = validateAiImageRequest(prompt, aspectRatio, format, references);
   const timeout = AbortSignal.timeout(240000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -243,7 +243,8 @@ export async function requestT3Images({ credentials, provider, instance, model, 
               `If the image-generation tool is unavailable in this session, reply exactly "${unavailableMarker}" and stop.`,
               `Requested aspect ratio: ${aspectRatio}. Use any attached images as visual references.`,
               `Image description:\n${description}`,
-            ].join('\n\n'),
+              context,
+            ].filter(Boolean).join('\n\n'),
           },
         }, 30000);
         const result = await latestResult(rpc, threadId, messageId, projection, requestSignal);

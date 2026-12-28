@@ -174,3 +174,27 @@ export function paintBackground(ctx, width, height, background, image, time, int
   ctx.fillStyle = paint;
   ctx.fillRect(0, 0, width, height);
 }
+
+/** Returns `paint(time)`, which draws the background, with anything under it, onto `canvas`. */
+export function prepareBackdrop(canvas, background, images, interactive = false) {
+  const { width, height } = canvas;
+  const context = canvas.getContext('2d');
+  if (!usableBackground(background)) return () => {};
+  if (background.mode === 'image') {
+    const paintUnderlay = prepareBackdrop(canvas, background.underlay, images);
+    const paintImage = prepareBackgroundImage(context, width, height, background, images?.get(background.image?.src));
+    return (time) => {
+      paintUnderlay(time);
+      paintImage(time);
+    };
+  }
+  if (interactive || movingBackground(background)) return (time, interaction) =>
+    paintBackground(context, width, height, background, null, time, interaction);
+  const backdrop = document.createElement('canvas');
+  backdrop.width = width;
+  backdrop.height = height;
+  const bg = backdrop.getContext('2d');
+  paintBackground(bg, width, height, background, null, 0);
+
+  return () => context.drawImage(backdrop, 0, 0);
+}

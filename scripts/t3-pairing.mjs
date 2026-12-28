@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { t3Access } from '../src/t3-access.mjs';
+import { isLocalRequest } from './local-request.mjs';
 
 const route = '/api/videonodes/t3-pairing';
-const local = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const findT3 = `
   $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -46,16 +46,6 @@ async function openPairing(mode) {
   `);
 }
 
-function sameLocalOrigin(request) {
-  const host = request.headers.host;
-  if (!local.has(request.socket.remoteAddress) || !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host ?? '')
-    || request.headers['x-videonodes-local'] !== 'pairing') return false;
-  const origin = request.headers.origin;
-  const protocol = request.socket.encrypted ? 'https:' : 'http:';
-  if (request.headers['sec-fetch-site'] && request.headers['sec-fetch-site'] !== 'same-origin') return false;
-  return request.method === 'POST' || origin ? origin === `${protocol}//${host}` : true;
-}
-
 function configure(server) {
   let lastLaunch = 0;
   server.middlewares.use(async (request, response, next) => {
@@ -65,7 +55,7 @@ function configure(server) {
       response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ state }));
     };
-    if (!sameLocalOrigin(request)) return send(403, 'unavailable');
+    if (!isLocalRequest(request, 'pairing')) return send(403, 'unavailable');
     const mode = url.slice(route.length + 1);
     const probe = request.method === 'GET' && url === route;
     if (!probe && (request.method !== 'POST' || !Object.hasOwn(t3Access, mode))) return send(404, 'unavailable');

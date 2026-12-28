@@ -1,4 +1,4 @@
-import { movingBackground, paintBackground, prepareBackgroundImage, usableBackground } from './background';
+import { movingBackground, prepareBackdrop, usableBackground } from './background';
 import { sceneAt, sceneTime } from './timeline';
 import { dissolveOpacity, drawTransition } from './transitions';
 import { graphemeSegments } from './caption-format';
@@ -16,6 +16,7 @@ import { drawLayerEffect, paintLayerEffectSample } from './layer-effect-render';
 import { clipSoundGain, clipVisualEffect } from './layer-effects';
 import { loadVisualAnalysis, visualAnalysis } from './audio-visual-analysis';
 import { drawAudioVisual } from './audio-visual-render';
+import { drawManim, loadManim } from './manim-runtime';
 import { mediaMotionFrames } from './media-motion';
 import { galleryEffects } from './media-motion-gallery';
 import { createMotionVideoPreview } from './media-motion-preview';
@@ -54,29 +55,6 @@ function wrap(ctx, paragraph, maxWidth) {
   }
   lines.push(line);
   return lines;
-}
-
-function prepareBackdrop(canvas, background, images, interactive = false) {
-  const { width, height } = canvas;
-  const context = canvas.getContext('2d');
-  if (!usableBackground(background)) return () => {};
-  if (background.mode === 'image') {
-    const paintUnderlay = prepareBackdrop(canvas, background.underlay, images);
-    const paintImage = prepareBackgroundImage(context, width, height, background, images?.get(background.image?.src));
-    return (time) => {
-      paintUnderlay(time);
-      paintImage(time);
-    };
-  }
-  if (interactive || movingBackground(background)) return (time, interaction) =>
-    paintBackground(context, width, height, background, null, time, interaction);
-  const backdrop = document.createElement('canvas');
-  backdrop.width = width;
-  backdrop.height = height;
-  const bg = backdrop.getContext('2d');
-  paintBackground(bg, width, height, background, null, 0);
-
-  return () => context.drawImage(backdrop, 0, 0);
 }
 
 function layoutPlainText(context, text, width, height, splitRows) {
@@ -554,6 +532,10 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
         drawAudioVisual(context, clip.data, visualAnalysis(clip.data), clip.offset + elapsed,
           { gain: clipSoundGain(clip, elapsed), frameWidth: width, frameHeight: height });
       }
+      if (clip.kind === 'manim') {
+        const elapsed = idleTime === undefined ? local : idleTime % clip.duration;
+        drawManim(context, clip.data, clip.offset + elapsed, width, height);
+      }
       if (clip.composition) {
         nestedCanvas ??= layerSurface(width, height);
         nestedPainter ??= makeCompositionPainter(nestedCanvas, images, fps, spiral);
@@ -873,6 +855,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
   const masks = clips.some(({ mask }) => mask) ? createVideoMaskReaders(embeddedMasks) : null;
   const hasSpatialText = clips.some(({ kind }) => isSpatialText(kind));
   const visuals = clips.filter(({ kind }) => kind === 'audioVisual');
+  const manims = clips.filter(({ kind }) => kind === 'manim');
   const models = new Map();
   const videoPosters = new Map();
   let posterQueue = Promise.resolve();
@@ -926,10 +909,11 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
     drawTransition(context, transition.effect, outgoing.canvas, incoming.canvas,
       (time * timeline.fps - transition.start) / (transition.end - transition.start), transition.options, transparent);
   };
-  if (media || hasSpatialText || spiral || visuals.length) {
+  if (media || hasSpatialText || spiral || visuals.length || manims.length) {
     paint.prepare = async (at, playing = false) => {
       if (spiralLoading) await spiralLoading;
       if (visuals.length) await Promise.all(visuals.map(({ data }) => loadVisualAnalysis(data)));
+      if (manims.length) await Promise.all(manims.map(({ data }) => loadManim(data, canvas.width, canvas.height)));
       const { time, index, transition } = position(at);
       const liveVideo = playing && ((enabled && engine?.usable) || spiral) && at <= time + 1e-7 ? motionVideo : null;
       const active = (transition ? [index, index + 1] : [index]).map((sceneIndex) => {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, AudioLines, Box, Eye, EyeOff, Film, Focus, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, SkipBack, SkipForward, Trash2, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, AudioLines, Box, Eye, EyeOff, Film, Focus, FolderOpen, Image, Images, Layers3, Minus, Music2, Pause, Play, Plus, Redo2, Repeat2, RotateCcw, ScanLine, Scissors, Shuffle, Sigma, SkipBack, SkipForward, Trash2, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react';
 import { AudioMeters, AudioWaveform, useWaveforms } from './audio-editing';
 import { movingBackground } from './background';
 import { captionPosterTime, captionTiming } from './caption-motion';
@@ -29,8 +29,8 @@ import './video-editor.css';
 import './layer-editor.css';
 import './audio-visual.css';
 
-const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images, layerEffect: Layers3, audioVisual: AudioLines };
-const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló' };
+const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images, layerEffect: Layers3, audioVisual: AudioLines, manim: Sigma };
+const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', manim: 'AI ManimGX' };
 const labelWidth = 178;
 const initialScale = 100;
 const fps = compositionFps;

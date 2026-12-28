@@ -7,6 +7,8 @@ import { aiImagePresets } from './ai-image-presets';
 import {
   aiImageAspectRatios, aiImageFormats, maxAiImageGallery, maxAiImagePrompt, maxAiImageReferences, selectedAiImage,
 } from './ai-image-settings';
+import { getSources, sourceText } from './ai-sources';
+import AiSources from './ai-sources-panel';
 import { prepareImage } from './background';
 import { Select } from './fields';
 import { message, t } from './i18n';
@@ -68,7 +70,7 @@ function ReferenceImages({ files, onAdd, onRemove, disabled, importing }) {
   </section>;
 }
 
-export function AiImageEditor({ data, onChange, onClose }) {
+export function AiImageEditor({ cardId, data, onChange, onClose }) {
   const dialog = useRef(null);
   const editorSize = useEditorSize();
   const title = useId();
@@ -156,6 +158,9 @@ export function AiImageEditor({ data, onChange, onClose }) {
     setBusy(true);
     try {
       const results = await generateAiImages({
+        // Pictures reach an image request as references; texts and the web switch come from the sources.
+        context: sourceText(cardId),
+        web: getSources(cardId).web,
         prompt,
         aspectRatio,
         format,
@@ -187,6 +192,26 @@ export function AiImageEditor({ data, onChange, onClose }) {
       if (mounted.current) setBusy(false);
     }
   }
+
+  // Pictures of the sources window become references of the request, or finished pictures of this card.
+  const sourceActions = [
+    { label: 'Referenciaképnek', done: 'A kép a referenciaképek közé került.', run: ({ src, name }) => {
+      const { references } = latest.current;
+      if (references.length >= maxAiImageReferences) throw localizedError('Legfeljebb {0} referenciaképet adhatsz hozzá.', maxAiImageReferences);
+      if (!commit({ references: [...references, { src, name, id: crypto.randomUUID() }] })) {
+        throw localizedError('A képgeneráló kártya beállításait nem sikerült menteni.');
+      }
+    } },
+    { label: 'Galériába, a kártya kimenetének', done: 'A kép a galériába került, és ez a kártya aktív kimenete.', run: ({ src, name }) => {
+      const { images } = latest.current;
+      if (images.length >= maxAiImageGallery) throw localizedError('A galéria megtelt. Távolíts el egy képet az új generálás előtt.');
+      const id = crypto.randomUUID();
+      if (!commit({ images: [{ src, name, id, createdAt: Date.now() }, ...images], selectedImageId: id })) {
+        throw localizedError('A képgeneráló kártya beállításait nem sikerült menteni.');
+      }
+      setPreviewId(id);
+    } },
+  ];
 
   function selectImage(image) {
     setPreviewId(image.id);
@@ -257,6 +282,7 @@ export function AiImageEditor({ data, onChange, onClose }) {
         </label>
         <ReferenceImages files={draft.references} onAdd={addReferences} importing={importing} disabled={controlsBusy}
           onRemove={(index) => commit({ references: latest.current.references.filter((_, position) => position !== index) })} />
+        <AiSources cardId={cardId} attachImages={false} imageActions={sourceActions} />
         <div className="ai-image-generation">
           {!capability.ready && <p className="ai-image-compatibility">{t(capability.message)}</p>}
           {galleryFull && <p className="ai-image-compatibility">{t('A galéria megtelt. Távolíts el egy képet az új generálás előtt.')}</p>}

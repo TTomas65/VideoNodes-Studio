@@ -1,6 +1,6 @@
 # VideoNodes Studio
 
-**Version: 0.48 Beta**
+**Version: 0.49 Beta**
 
 ![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
@@ -13,6 +13,15 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.49 Beta — 2026-12-29
+
+- Added the [AI ManimGX card](#ai-manimgx): animated titles, formulas, function graphs, shapes, pictures, and 3D scenes on a layered block timeline. Build them from the block library, write ManimGX code, or ask an AI model for them.
+- Added three one-minute example timelines in English: **Inside a Neural Network**, **Calculus in Motion**, and **Pictures and Shapes in 3D**.
+- Added optional block extensions: **Spotlight**, **Speech bubble**, **Flow chart**, **Percentage meter**, and **Neural matrix network**.
+- The timeline of the card has a zoom and scroll bar, box selection, and moving, copying, and deleting several blocks at once.
+- Added **Claude Code CLI** and **Codex CLI** as [AI connections](#ai-connections), so a locally run app can use the program you are already signed in to. Codex can also generate images.
+- Added **Sources and attachments** for AI requests: web pages, images, PDF documents, and text files.
 
 ### 0.48 Beta — 2026-12-27
 
@@ -208,6 +217,42 @@ For **Raindrops**, choose **Rain on the window**, **Fine drizzle**, **Thundersto
 
 Without a connected source, the card can be added to the Video Editor as an adjustment layer. It then filters the tracks below it for the length of its clip.
 
+## AI ManimGX
+
+![The AI ManimGX editor with its block library, a preview of a Poincaré disk with formulas, the block inspector, and a timeline of blocks on five tracks](docs/screenshots/manimgx_card.jpg)
+
+**AI ManimGX** makes explanatory animations in the style of Manim: captions that write themselves, formulas, graphs, and 3D scenes. It runs [ManimGX](https://github.com/academa-labs/manimgx) in the browser. The runtime ships with the app, so nothing else has to be installed and an animation does not change when a newer ManimGX appears. It requires **WebGPU**, for example in a current Chrome or Edge. The first block takes a few seconds while the engine starts.
+
+Add the card and open **Edit animation**. Every block on the timeline is an independent, transparent layer with its own code, start, length, position, size, opacity, and tilt. The top track is drawn over the tracks below. A card holds up to 60 blocks on 12 tracks, and an animation can be up to 10 minutes long.
+
+### Block library
+
+| Group | What you can add |
+| --- | --- |
+| **Captions** | Titles, text boxes, bullet lists, and lower thirds with a choice of entrance effects, colors, sizes, and fonts |
+| **Pictures** | An uploaded PNG, JPEG, SVG, WebP, GIF, BMP, or AVIF picture with an entrance effect, hold time, exit effect, opacity, border, and rotation around three axes |
+| **Formulas** | Writing a LaTeX formula, or a step-by-step derivation with notes, with ready-made samples and a preview |
+| **Shapes** | Arrows, frames, ellipses, underlines, braces, check marks, and flat or solid shapes |
+| **Functions and 3D** | 2D graphs, surfaces and space curves, a moving tangent, and Riemann sums |
+
+A block with settings opens a panel before you add it, and **Empty block** starts from your own code. **Block extensions** in the header offers extra blocks: a spotlight, a speech bubble, a flow chart, a percentage meter, and a 3D neural network. Loaded extensions appear in the library; the trash icon returns one to the extension list.
+
+### Editing
+
+- Drag a layer on the preview to move it and use the scroll wheel to resize it. **Rotation** tilts it around the X, Y, or Z axis. **3D view** turns the camera of a 3D block.
+- Drag blocks to change their time and track. Draw a box from an empty spot, or `Ctrl`/`Shift`-click, to select several. Selected blocks move together, and can be copied, hidden, or deleted.
+- Use the bar below the timeline to scroll and zoom. `Ctrl` + wheel zooms and `Shift` + wheel scrolls.
+- **Code editor** shows the Python of a block with syntax highlighting and error messages, offers a quick fix or an AI fix, and can split independent parts of a block into separate blocks.
+- **AI chat** builds or changes blocks from a description, using the model selected under [AI connections](#ai-connections). The app runs the returned code to check it and asks the model to correct failures once. Review the result: a model can produce a wrong explanation from code that runs.
+
+### Saving and output
+
+Save a timeline or a single block, and load it again with **Load saved settings**, where the three example timelines are also listed. Saves and projects carry the uploaded fonts and pictures with them.
+
+Connect **Background** or **AI Image Generation** cards to the inputs to place pictures on the card's tracks. Connect the output to the **Video Editor**, **Layer Effect**, **FFmpeg Render**, or the **Video player**. The card renders with a transparent background, so it can lie over other media.
+
+Limits of this version: standalone **HTML export** does not include AI ManimGX layers yet, and Manim's boolean shape operations (such as `Union` and `Difference`) are not available in the browser. Third-party licenses are listed in [public/licenses/manimgx.txt](public/licenses/manimgx.txt).
+
 ## Backgrounds
 
 ![The background editor with an animated amethyst pattern and thumbnails for procedural designs and Vanta.js effects](docs/screenshots/generated-backgrounds.jpg)
@@ -292,7 +337,14 @@ Under **System settings → Save and restore**, use **Choose folder** to grant a
 
 ![The AI Image Generation editor showing the prompt, aspect ratio and image format controls, reference area, and style presets](docs/screenshots/ai-image-editor.jpg)
 
-Open **System settings → Manage AI connections** and select a provider and default model. With [OpenRouter](https://openrouter.ai/), enter your own API key and choose an image-capable model. With [T3 Code](https://github.com/pingdotgg/t3code), pair with a running T3 Code service and choose one of its configured providers. The connector lists Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, and fx. Availability depends on your T3 Code installation, account, and provider.
+### AI connections
+
+Open **System settings → Manage AI connections** and select a provider and default model. The connection serves the AI chat of [AI ManimGX](#ai-manimgx) and, with an image-capable provider, AI image generation.
+
+- **Claude Code CLI** and **Codex CLI** use the command-line programs installed on your computer, with the account you are signed in to there (`claude auth login` or `codex login`). The settings window shows the command to run if a program is missing, signed out, or outdated. These connections work only when you run the app locally, not on the hosted site. Claude Code handles text tasks only; Codex handles text and images. Your provider's terms, limits, and charges apply.
+- **Sources and attachments** collects web pages, images, PDF documents, and text files to send with the next request. Web pages are read by the local app, from public addresses only. CLI models can also be allowed to search and read the web themselves. Collected sources are kept until you close the app.
+
+With [OpenRouter](https://openrouter.ai/), enter your own API key and choose an image-capable model. With [T3 Code](https://github.com/pingdotgg/t3code), pair with a running T3 Code service and choose one of its configured providers. The connector lists Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, and fx. Availability depends on your T3 Code installation, account, and provider.
 
 Add an **AI Image Generation** card and open **Generate images**. Enter a prompt or pick a localized style preset, drop in reference images if the model accepts them, and choose an aspect ratio and output format. Select and download a result, or wire it into a background connection. You can also connect the result to a Background card in image mode and use that card’s background controls.
 
@@ -300,7 +352,7 @@ T3 Code generation needs an Editor or Full access pairing and a provider session
 
 ## Libraries and project status
 
-VideoNodes Studio uses [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
+VideoNodes Studio uses [ManimGX](https://github.com/academa-labs/manimgx) on [Pyodide](https://pyodide.org/) for AI ManimGX, [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
 
 Filament backgrounds use the bundled Fibril Motion 0.1.0 runtime. [Fibril Motion MIT license](vendor/fibril-motion/LICENSE)
 

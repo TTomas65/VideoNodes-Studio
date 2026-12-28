@@ -1,0 +1,35 @@
+.ai-sources { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.ai-sources .button { justify-content: center; }
+.ai-sources .ai-check { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; }
+
+.ai-sources-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+.ai-sources-body { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.ai-sources-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.ai-sources-add .ai-field { flex: 1 1 260px; }
+.ai-sources-add .ai-field span { display: flex; align-items: center; gap: 6px; }
+.ai-sources-file { position: relative; cursor: pointer; }
+.ai-sources-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ai-sources-file:focus-within { outline: 2px solid #8fb4ff; }
+.ai-sources-busy { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+.ai-sources-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ai-sources-list li { display: grid; grid-template-columns: 18px 72px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 8px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 6px; }
+.ai-sources-list li > img { width: 72px; height: 54px; object-fit: contain; background: rgb(0 0 0 / 35%); border-radius: 4px; }
+.ai-sources-list li > svg { justify-self: center; margin-top: 6px; }
+.ai-sources-list li div strong, .ai-sources-list li div > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-sources-list li div > small { opacity: .65; }
+.ai-sources-list pre { max-height: 180px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; font-size: 11px; }
+.ai-sources-list .library-actions { margin-top: 6px; }
+
+.ai-sources-found-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ai-sources-found-heading h3 { margin: 0; font-size: 13px; }
+.ai-sources-found { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 8px; }
+.ai-sources-found button { height: 84px; padding: 4px; overflow: hidden; cursor: pointer; color: inherit; font-size: 11px;
+  background: rgb(0 0 0 / 30%); border: 1px solid rgb(255 255 255 / 12%); border-radius: 6px; }
+.ai-sources-found button:hover:not(:disabled) { border-color: #8fb4ff; }
+.ai-sources-found img { width: 100%; height: 100%; object-fit: contain; }
+
+.ai-help { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; }
+.ai-help p { margin: 0; }
+.ai-help code { align-self: stretch; padding: 8px; user-select: all; overflow-wrap: anywhere; background: rgb(0 0 0 / 40%); border-radius: 5px; }

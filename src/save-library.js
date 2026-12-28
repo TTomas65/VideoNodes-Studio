@@ -13,8 +13,8 @@ const fileKey = 'videonodes:file:';
 const hiddenKey = 'videonodes:hidden:';
 const format = 'VideoNodes';
 const maxPresetFileSize = 42_000_000;
-const cardKinds = ['text3d', 'ribbonText', 'background', 'aiImage', 'texture', 'layerEditor', 'layerEffect', 'audioVisual', 'mediaMotion', 'transition', 'audio', 'render', 'video', 'html'];
-const fileKinds = ['project', 'text-style', 'text-card', 'text-extension', 'text3d-shape', ...cardKinds, 'background-extension'];
+const cardKinds = ['text3d', 'ribbonText', 'background', 'aiImage', 'texture', 'layerEditor', 'layerEffect', 'audioVisual', 'manim', 'mediaMotion', 'transition', 'audio', 'render', 'video', 'html'];
+const fileKinds = ['project', 'text-style', 'text-card', 'text-extension', 'text3d-shape', 'manim-timeline', 'manim-block', ...cardKinds, 'background-extension'];
 const nodeKinds = new Set(['text', 'diffusion', ...cardKinds]);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const projectShape = (value) => value?.version === 1 && Array.isArray(value.nodes) && Array.isArray(value.edges) &&
@@ -172,7 +172,7 @@ export async function readProjectFile(file) {
   return entry.data;
 }
 
-function downloadDocument(blob, filename) {
+export function downloadDocument(blob, filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

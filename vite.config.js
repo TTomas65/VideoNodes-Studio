@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react';
 import { projectBackups, textPresets } from './scripts/project-backups.mjs';
 import { localFontCatalog } from './scripts/local-fonts.mjs';
 import { t3Pairing } from './scripts/t3-pairing.mjs';
+import { aiCli } from './scripts/ai-cli.mjs';
+import { webFetch } from './scripts/web-fetch.mjs';
 
 const mediaHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -15,8 +17,8 @@ const mediaHeaders = {
 const localSurge = new URL('./src/surge-original.local.js', import.meta.url);
 
 export default defineConfig(({ command, isPreview }) => ({
-  plugins: [react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing()],
-  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web'] },
+  plugins: [react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing(), aiCli(), webFetch()],
+  optimizeDeps: { include: ['pdfjs-dist'], exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web', 'pyodide'] },
   resolve: {
     dedupe: ['mediabunny'],
     alias: command === 'serve' && !isPreview && existsSync(localSurge)

@@ -124,6 +124,7 @@ export function cardCapabilityIssue(type, data, caps, { videoFormat, renderAudio
       : null;
   }
   if (!caps.canvas2d) return canvasIssue();
+  if (type === 'manim' && !navigator.gpu) return unavailable('A ManimGX megjelenítéséhez WebGPU szükséges. Használj friss Chrome vagy Edge böngészőt.');
   if ((type === 'text3d' || type === 'ribbonText') && !supports(vantaWebGl(caps))) return unavailable('A valós idejű 3D szöveghez WebGL szükséges.');
   if (type === 'background') return backgroundCapabilityIssue(data, caps);
   if (type === 'video' && videoFormat && !caps[videoFormat]) {

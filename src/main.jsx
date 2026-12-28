@@ -1,4 +1,6 @@
-import { countLabel, formatDate, formatNumber, languages, locale, message, setLanguage, t, useLanguage } from './i18n';
+import { countLabel, formatDate, formatNumber, languages, locale, localizedError, message, setLanguage, t, useLanguage } from './i18n';
+import { layerPort } from './layer-composition';
+import { maxManimPorts } from './manim-settings';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addEdge, Background, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
@@ -57,7 +59,7 @@ function readClosedPaletteGroups() {
 }
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.48 Beta';
+const version = '0.49 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -411,6 +413,32 @@ function App({ project }) {
     setDirty(true);
   }
 
+  // A picture found for a ManimGX card becomes a background card of its own, wired into the next free layer input.
+  function addManimImage(id, image) {
+    const graph = current.current;
+    const target = graph.nodes.find((item) => item.id === id);
+    if (!target) return;
+    const used = new Set(graph.edges.filter((edge) => edge.target === id).map((edge) => portIndex(edge.targetHandle, 'layer')));
+    let index = 0;
+    while (used.has(index)) index++;
+    if (index >= maxManimPorts) throw localizedError('A ManimGX kártya minden rétegbemenete foglalt.');
+    const position = clearOfCards({ x: Math.round(target.position.x - cardWidths.background - 80), y: target.position.y },
+      cardWidths.background, cardHeights.background);
+    const made = makeNode('background', position);
+    const node = { ...made, data: { ...made.data, mode: 'image', image } };
+    setNodes((old) => [...old.map((item) => item.id === id
+      ? { ...item, data: { ...item.data, ports: Math.max(item.data.ports ?? 1, index + 1) } } : item), node]);
+    setEdges((old) => addEdge({ id: crypto.randomUUID(), source: node.id, sourceHandle: 'output', target: id,
+      targetHandle: layerPort(index), type: edgeType }, old));
+    setDirty(true);
+    announce(message('Kártya hozzáadva · {0}', message(label.background)));
+  }
+
+  function disconnectManimInputs(id, ports) {
+    setEdges((old) => old.filter((edge) => edge.target !== id || !ports.includes(edge.targetHandle)));
+    setDirty(true);
+  }
+
   function updateAudio(id, audio) {
     setNodes((old) => old.map((node) => node.id === id ? { ...node, data: { ...node.data, ...audio } } : node));
     setDirty(true);
@@ -446,6 +474,11 @@ function App({ project }) {
     }
     if (node.type === 'mediaMotion') {
       const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count, data.ports);
+      next.data = { ...data, ports };
+    }
+    if (node.type === 'manim') {
+      const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count,
+        Math.max(data.ports ?? 1, node.data.ports ?? 1));
       next.data = { ...data, ports };
     }
     if (node.type === 'text3d') next.data = withText3DTexturePorts(data, node.data.textureInputs?.length ?? 0);
@@ -839,7 +872,7 @@ function App({ project }) {
           onDrop={(event) => { event.preventDefault(); addNode(event.dataTransfer.getData('application/present-fflow'), flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); }}>
           <EditorNavigationContext.Provider value={{ destinations: editorDestinations, open: openSourceEditor }}>
           <GraphContext.Provider value={{ nodes, edges, wireStyle, zoom, capabilities, updateNode, updateImage, updateAudio, resizeNode, deleteNode, selectEdge, deleteEdge, restoreEdge, runRender, rendering, outputs, download, activeSignals, reportPreviewSignals,
-            editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, applyCardTemplate }}>
+            editorNodeId, setEditorNodeId, openSourceEditor, closeNodeEditor, applyCardTemplate, addManimImage, disconnectManimInputs }}>
             <ReactFlow className={groupMode ? 'group-selection-mode' : undefined} nodes={nodes} edges={labeledEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
               defaultViewport={project.viewport}
               minZoom={0.22} maxZoom={2} nodesDraggable edgesReconnectable={false}

@@ -4,11 +4,13 @@ import { KeyRound, Link2, LockKeyhole, RefreshCw, X } from 'lucide-react';
 import { Select } from './fields';
 import { readAiVault } from './ai-credentials';
 import {
-  aiProviders, aiService, connectAi, forgetAi, getActiveAiConnection, getAiPreference,
-  getAiConnectionRevision, getAiSession, lockAi, refreshAi, setAiPreference, subscribeAiConnection, unlockAi,
+  aiProviders, aiService, connectAi, connectCli, forgetAi, getActiveAiConnection, getAiPreference,
+  getAiConnectionRevision, getAiSession, isCliProvider, lockAi, refreshAi, setAiPreference, subscribeAiConnection, unlockAi,
 } from './ai-connections';
 import { message, t, useLanguage } from './i18n';
+import { localOnly, useLocalServer } from './local-server';
 import { T3PairingControls } from './t3-pairing-controls';
+import './ai-sources.css';
 import { t3Access } from './t3-access.mjs';
 
 function providerStatus(instance) {
@@ -20,6 +22,9 @@ function providerStatus(instance) {
   if (instance.auth !== 'authenticated') return 'A szolgáltató bejelentkezési állapota ismeretlen.';
   return 'A szolgáltató csatlakozott.';
 }
+
+const effortNames = { low: 'Alacsony', medium: 'Közepes', high: 'Magas', xhigh: 'Nagyon magas', max: 'Maximális' };
+const cliSignIn = { claudeCli: 'claude auth login', codexCli: 'codex login' };
 
 function AiConnectionDialog({ onClose }) {
   useSyncExternalStore(subscribeAiConnection, getAiConnectionRevision);
@@ -34,12 +39,17 @@ function AiConnectionDialog({ onClose }) {
   const [password, setPassword] = useState('');
   const [instanceId, setInstanceId] = useState('');
   const [modelId, setModelId] = useState('');
+  const [effortId, setEffortId] = useState('');
   const [query, setQuery] = useState('');
   const [imagesOnly, setImagesOnly] = useState(false);
   const [accessMode, setAccessMode] = useState(() => getAiSession('t3')?.mode ?? 'read');
   const [newPairing, setNewPairing] = useState(false);
   const service = aiService(provider);
   const isT3 = service === 't3';
+  const isCli = isCliProvider(provider);
+  const local = useLocalServer();
+  const blocked = isCli && local === false;
+  const [copied, setCopied] = useState(false);
   const session = getAiSession(service);
   const saved = getAiPreference();
   const savedForProvider = saved?.provider === provider ? saved : null;
@@ -52,6 +62,8 @@ function AiConnectionDialog({ onClose }) {
   const models = !isT3 && imagesOnly ? imageModels : allModels;
   const model = models.find((item) => item.id === (modelId || savedForProvider?.model))
     ?? models.find((item) => item.isDefault) ?? models[0];
+  const efforts = model?.efforts ?? [];
+  const effort = [effortId, savedForProvider?.effort, 'medium'].find((level) => efforts.includes(level)) ?? efforts[0] ?? '';
   const canSelect = model && instance.available && instance.enabled && instance.installed && instance.auth !== 'unauthenticated';
   const queryText = query.trim().toLowerCase();
   const filtered = models.filter((item) => item.id === model?.id
@@ -59,7 +71,8 @@ function AiConnectionDialog({ onClose }) {
   const checked = Boolean(stored[service]);
   const replacing = isT3 && (newPairing || Boolean(session && accessMode !== session.mode));
   const unlocking = checked && !replacing;
-  const isDefault = savedForProvider?.instance === instance?.id && savedForProvider?.model === model?.id && Boolean(savedForProvider);
+  const isDefault = savedForProvider?.instance === instance?.id && savedForProvider?.model === model?.id && Boolean(savedForProvider)
+    && (!efforts.length || savedForProvider.effort === effort);
 
   useEffect(() => {
     dialog.current.showModal();
@@ -83,6 +96,7 @@ function AiConnectionDialog({ onClose }) {
     setStatus(null);
     setInstanceId('');
     setModelId('');
+    setEffortId('');
     setQuery('');
     setImagesOnly(false);
     if (aiService(event.target.value) !== service) {
@@ -98,9 +112,11 @@ function AiConnectionDialog({ onClose }) {
       await action();
       if (success) setStatus({ copy: message(success), kind: 'success' });
     } catch (issue) {
+      setCopied(false);
       setStatus({
         copy: issue.uiMessage ?? message('A művelet nem sikerült. Ellenőrizd a kapcsolatot és a böngésző beállításait.'),
         kind: 'error',
+        help: issue.help,
       });
     } finally {
       setBusy(false);
@@ -153,13 +169,18 @@ function AiConnectionDialog({ onClose }) {
       <label className="ai-field">
         <span>{t('AI-szolgáltató')}</span>
         <Select aria-label={t('AI-szolgáltató')} disabled={busy} value={provider} onChange={chooseProvider}>
+          <optgroup label={t('Saját előfizetés ezen a gépen')}>
+            {Object.entries(aiProviders).filter(([id]) => isCliProvider(id)).map(([id, name]) => <option key={id} value={id}
+              disabled={local === false}>{local === false ? t('{0} – csak saját gépen', name) : name}</option>)}
+          </optgroup>
           <optgroup label="OpenRouter"><option value="openrouter">OpenRouter</option></optgroup>
           <optgroup label="T3 Code">
-            {Object.entries(aiProviders).filter(([id]) => id !== 'openrouter').map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {Object.entries(aiProviders).filter(([id]) => aiService(id) === 't3').map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </optgroup>
         </Select>
       </label>
 
+      {local === false && <p className="library-note">{t('Claude Code CLI és Codex CLI:')} {t(localOnly)}</p>}
       {isT3 && <T3PairingControls mode={accessMode} disabled={busy} onChange={(mode) => {
         setAccessMode(mode);
         setSecret('');
@@ -170,11 +191,18 @@ function AiConnectionDialog({ onClose }) {
       {session && !replacing ? <section className="ai-connection-section">
         <div className="ai-connection-summary">
           <span className="ai-status-dot" />
-          <strong>{isT3 ? t('T3 Code csatlakoztatva') : t('OpenRouter-kulcs ellenőrizve')}</strong>
+          <strong>{isCli ? t('{0} csatlakoztatva', aiProviders[provider])
+            : isT3 ? t('T3 Code csatlakoztatva') : t('OpenRouter-kulcs ellenőrizve')}</strong>
           <button type="button" className="icon-button" disabled={busy} title={t('Kapcsolat ellenőrzése')} aria-label={t('Kapcsolat ellenőrzése')}
             onClick={() => void run(() => refreshAi(service), 'A kapcsolat ellenőrizve.')}><RefreshCw size={15} /></button>
         </div>
         {isT3 && <small className="library-note ai-origin">{session.label} · {session.origin}</small>}
+        {isCli && <small className="library-note">{t('Verzió: {0} · előfizetés: {1}', session.version, session.plan || t('ismeretlen'))}</small>}
+        {isCli && !session.subscription && <small className="ai-notice error" role="alert">
+          {t('A program nem előfizetéssel van bejelentkezve, ezért a kérések külön díjasak lehetnek. Jelentkezz be újra: {0}', cliSignIn[provider])}
+        </small>}
+        {provider === 'claudeCli' && <small className="library-note">{t('A Claude Code szöveges feladatokra használható (ManimGX); képet nem generál.')}</small>}
+        {provider === 'codexCli' && <small className="library-note">{t('A Codex szöveges feladatokra (ManimGX) és AI-képgenerálásra is használható.')}</small>}
         {isT3 && <small className="library-note">{t('Aktív hozzáférés · {0}', t(t3Access[session.mode].name))}</small>}
         {instances.length > 1 && <label className="ai-field">
           <span>{t('Szolgáltatói példány')}</span>
@@ -206,11 +234,25 @@ function AiConnectionDialog({ onClose }) {
               {filtered.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           </label>
+          {efforts.length > 0 && <label className="ai-field">
+            <span>{t('Gondolkodás mélysége')}</span>
+            <Select aria-label={t('Gondolkodás mélysége')} value={effort} disabled={busy} onChange={(event) => setEffortId(event.target.value)}>
+              {efforts.map((level) => <option key={level} value={level}>{t(effortNames[level])}</option>)}
+            </Select>
+          </label>}
           <button type="button" className="button primary" disabled={busy || !canSelect || isDefault}
-            onClick={() => void run(() => setAiPreference({ provider, instance: instance.id, model: model.id }), 'Az alapértelmezett AI-kapcsolat beállítva.')}>
+            onClick={() => void run(() => setAiPreference({ provider, instance: instance.id, model: model.id, effort }), 'Az alapértelmezett AI-kapcsolat beállítva.')}>
             {t(isDefault ? 'Jelenlegi alapértelmezett' : 'Használat alapértelmezettként')}
           </button>
         </> : <small className="library-note">{t('Ehhez a szolgáltatóhoz nincs elérhető modell.')}</small>}
+      </section> : blocked ? null : isCli ? <section className="ai-connection-section">
+        <small className="library-note">{t('A gépedre telepített program a saját bejelentkezésével dolgozik, a kérések az előfizetésed keretéből mennek. Itt nem kell kulcsot vagy jelszót megadni.')}</small>
+        <div className="library-actions">
+          <button type="button" className="button primary" disabled={busy}
+            onClick={() => void run(() => connectCli(service), 'A kapcsolat ellenőrizve.')}>
+            <KeyRound size={15} />{t(busy ? 'Ellenőrzés…' : 'Csatlakozás ellenőrzése')}
+          </button>
+        </div>
       </section> : <form className="ai-connection-section" onSubmit={submit}>
         {stored[service] === undefined ? <small className="library-note">{t('A helyi tároló ellenőrzése…')}</small> : unlocking ? <>
           <small className="library-note">{t('A mentett kapcsolat zárolva van.')}</small>
@@ -271,6 +313,13 @@ function AiConnectionDialog({ onClose }) {
           onClick={() => void run(() => setAiPreference(null), 'Az alapértelmezés törölve.')}>{t('Alapértelmezés törlése')}</button>}
       </div>}
       {status && <small className={`ai-notice ${status.kind}`} role={status.kind === 'error' ? 'alert' : 'status'}>{t(status.copy)}</small>}
+      {status?.help && <div className="ai-help">
+        <p>{t(status.help.text)}</p>
+        <code>{status.help.command}</code>
+        <button type="button" className="button" onClick={() => {
+          navigator.clipboard.writeText(status.help.command).then(() => setCopied(true), () => {});
+        }}>{t(copied ? 'Kimásolva' : 'Parancs másolása')}</button>
+      </div>}
     </div>
   </dialog>, document.body);
 }

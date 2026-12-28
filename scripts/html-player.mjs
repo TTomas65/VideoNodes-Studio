@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 
 // One classic script, including dynamic imports, opens directly from file://.
 // The main app only requests it on preview or export.
@@ -8,6 +9,9 @@ async function bundle() {
     minify: true, legalComments: 'eof', target: 'es2022', metafile: true,
     loader: { '.ttf': 'dataurl', '.png': 'dataurl' },
     define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [{ name: 'without-manimgx', setup(esbuild) {
+      esbuild.onResolve({ filter: /manim-runtime$/ }, () => ({ path: fileURLToPath(new URL('./manim-html-stub.mjs', import.meta.url)) }));
+    } }],
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }

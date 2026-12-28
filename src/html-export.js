@@ -1,7 +1,7 @@
 import playerUrl from 'virtual:html-player';
 import css from './html-page.css?raw';
 import githubIcon from './html-github.svg?raw';
-import { t, locale } from './i18n';
+import { localizedError, t, locale } from './i18n';
 import { backgroundFromSource, editorComposition, isCompositionCard, linkedBackground, sourceSettings, upstream } from './project';
 import { isSpatialText } from './spatial-text';
 import { usableBackground } from './background';
@@ -33,6 +33,7 @@ export function pageSources(id, nodes, edges) {
     const visible = layers.filter(clip => !clip.disabled && clip.kind !== 'audio');
     return { duration, motion, layerEffect, layers: visible.map(({ edit, data, background, composition, ...clip }) => {
       if (clip.file) clips.push(clip);
+      if (clip.kind === 'manim') throw localizedError('Az AI ManimGX réteg még nem menthető önálló HTML oldalba.');
       if (composition) clip.composition = pack(composition);
       if (background) clip.background = visibleBackground(background);
       if (['text', 'text3d', 'ribbonText', 'transition'].includes(clip.kind)) clip.data = data;
