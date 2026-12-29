@@ -54,7 +54,8 @@ const num = (value) => String(Math.round(value * 1000) / 1000);
 const flag = (value) => value ? 'True' : 'False';
 const lines = (text) => String(text).split('\n').map((line) => line.trim()).filter(Boolean);
 
-export const spotlightCode = ({ shape, x, y, width, height, dark, ring, ringColor, seconds }) => {
+// `stay` leaves the end out, for a block that leaves with an exit effect of its own.
+export const spotlightCode = ({ shape, x, y, width, height, dark, ring, ringColor, seconds, stay }) => {
   const hole = shape === 'circle' ? 'Ellipse(width=w, height=h)' : 'RoundedRectangle(width=w, height=h, corner_radius=min(0.3, w / 2, h / 2))';
   return `centre = np.array([${num(x)}, ${num(y)}, 0.0])
 
@@ -71,11 +72,10 @@ light = shade(4, 0)
 self.add(light)
 self.play(UpdateFromAlphaFunc(light, lambda mob, a: mob.become(shade(4 - 3 * a, a))), run_time=1.2)
 self.wait(${num(seconds)})
-self.play(FadeOut(light), run_time=0.6)
-`;
+${stay ? '' : 'self.play(FadeOut(light), run_time=0.6)\n'}`;
 };
 
-export function calloutCode({ text, direction, color, border, textColor, size }) {
+export function calloutCode({ text, direction, color, border, textColor, size, stay }) {
   const side = { down: 'DOWN', up: 'UP', left: 'LEFT', right: 'RIGHT' }[direction] ?? 'DOWN';
   return `label = Text(${py(lines(text).join('\n'))}, font_size=${num(size)}, color=${py(textColor)})
 half_w, half_h, r = label.width / 2 + 0.45, label.height / 2 + 0.35, 0.3
@@ -96,8 +96,7 @@ bubble.set_points_as_corners(outline + outline[:1])
 group = VGroup(bubble, label)
 self.play(GrowFromPoint(group, edge + side * 0.8), run_time=0.8, rate_func=ease_out_back)
 self.wait(2.5)
-self.play(FadeOut(group, shift=side * 0.4), run_time=0.6)
-`;
+${stay ? '' : 'self.play(FadeOut(group, shift=side * 0.4), run_time=0.6)\n'}`;
 }
 
 export function processCode({ text, direction, color, textColor, arrow, numbered, pause }) {

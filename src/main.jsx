@@ -59,7 +59,7 @@ function readClosedPaletteGroups() {
 }
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.49 Beta';
+const version = '0.50 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');

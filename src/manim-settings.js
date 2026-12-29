@@ -1,5 +1,6 @@
 import { mergeManimFonts, readManimFonts } from './manim-fonts';
 import { mergeManimImages, readManimImages } from './manim-images';
+import { pictureExits } from './manim-picture';
 
 // Data model of the AI ManimGX card: independent code blocks, and the background cards
 // wired into it, placed on layered tracks.
@@ -21,9 +22,25 @@ const turns = (value, limits) => Object.fromEntries(Object.entries(limits)
   .map(([key, limit]) => [key, Math.round(number(value?.[key], -limit, limit, 0))])
   .filter(([, angle]) => angle));
 
+// How the block leaves at the end of its time.
+const readExit = (value) => value?.effect !== 'none' && Object.hasOwn(pictureExits, value?.effect ?? '')
+  ? { effect: value.effect, time: number(value.time, 0.2, 5, 1) } : null;
+
+// The settings a library block was made from (see manim-presets).
+const readPreset = (value) => typeof value?.kind === 'string' && typeof value.of === 'string'
+  && value.values && typeof value.values === 'object' && JSON.stringify(value.values).length <= maxManimCode
+  ? { kind: value.kind.slice(0, 20), values: value.values, of: value.of.slice(0, 32) } : null;
+
 export function readManimBlock(value, id = value?.id) {
   // A wired input has no code of its own; without a set duration it lasts as long as the animation.
   const linked = typeof value?.port === 'string' && typeof value.sourceId === 'string';
+  const exit = readExit(value?.exit);
+  const preset = linked ? null : readPreset(value?.preset);
+  // What the block was before its controls changed it, to go back to.
+  const was = value?.original;
+  const original = !linked && typeof was?.code === 'string' && { code: text(was.code, maxManimCode),
+    ...(readPreset(was.preset) && { preset: readPreset(was.preset) }),
+    ...(typeof was.font === 'string' && was.font && { font: was.font.slice(0, 100) }) };
   return {
     id: typeof id === 'string' && id ? id : crypto.randomUUID(),
     name: text(value?.name, 80, 'Blokk') || 'Blokk',
@@ -41,6 +58,10 @@ export function readManimBlock(value, id = value?.id) {
     opacity: number(value?.opacity, 0, 1, 1),
     // Degrees. The block leans in the frame (rotate) or, for a 3D one, its camera moves (view).
     ...turns(value, { rotateX: 75, rotateY: 75, rotateZ: 180, viewTurn: linked ? 0 : 180, viewRise: linked ? 0 : 90 }),
+    ...(exit && { exit }),
+    ...(preset && { preset }),
+    ...(original && { original }),
+    ...(!linked && value?.tune === true && { tune: true }),
     ...(value?.hidden === true && { hidden: true }),
   };
 }

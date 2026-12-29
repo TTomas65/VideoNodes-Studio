@@ -4,6 +4,7 @@
 import { backgroundImageSources, backgroundLayers, loadImage, prepareBackdrop, usableBackground } from './background';
 import { backgroundPatternLoads } from './background-patterns';
 import { localizedError, t } from './i18n';
+import { exitFrame } from './manim-exit';
 import { manimFontBytes, manimSpec } from './manim-fonts';
 import { manimImageBytes } from './manim-images';
 import { prepareManimSource } from './manim-source';
@@ -123,13 +124,13 @@ function startWorker() {
   worker.postMessage({ boot: new URL(`${import.meta.env.BASE_URL}manimgx/`, document.baseURI).href });
 }
 
-async function record(source, width, height, { font, fonts, images, view }) {
+async function record(source, width, height, over, { font, fonts, images, view }) {
   startWorker();
   await ready;
   const id = ++sequence;
   return new Promise((resolve, reject) => {
     jobs.set(id, { chunks: [], resolve, reject });
-    worker.postMessage({ id, source, width, height, fps: filmFps, font, view,
+    worker.postMessage({ id, source, width, height, over, fps: filmFps, font, view,
       fonts: fonts.map((item) => ({ id: item.id, bytes: manimFontBytes(item) })),
       images: images.map((item) => ({ id: item.id, bytes: manimImageBytes(item) })) });
   });
@@ -140,6 +141,16 @@ function filmSize(width, height) {
   const ratio = width / height;
   const long = 1920;
   return ratio >= 1 ? [long, Math.round(long / ratio / 2) * 2] : [Math.round(long * ratio / 2) * 2, long];
+}
+
+// How much more than the frame is recorded around a block that is not simply in its place, so
+// that moving or shrinking it brings in what lay outside: at least 18 by 10 units.
+function overscan([width, height], wide) {
+  if (!wide) return [1, 1];
+  const across = 8 * Math.max(1, width / height);
+  const down = 8 * Math.max(1, height / width);
+  const even = (side, units, least) => Math.round(side * Math.max(1.5, least / units) / 2) * 2 / side;
+  return [even(width, across, 18), even(height, down, 10)];
 }
 
 const films = new Map();
@@ -153,8 +164,8 @@ const remember = (map, key, value, limit, dispose) => {
     dispose?.(entry);
   }
 };
-const filmKey = ({ code, font, fonts, images, view }, size) =>
-  `${size[0]}x${size[1]}\n${font}\n${[...fonts, ...images].map(({ id }) => id).join(',')}\n${view}\n${code}`;
+const filmKey = ({ code, font, fonts, images, view, wide }, size) =>
+  `${size[0]}x${size[1]}${wide ? '+' : ''}\n${font}\n${[...fonts, ...images].map(({ id }) => id).join(',')}\n${view}\n${code}`;
 const disposePlayer = ({ player }) => player.free();
 
 /** The film of a block (see manimSpec), recorded once. Rejects if ManimGX cannot run at all. */
@@ -165,11 +176,11 @@ export function loadManimFilm(spec, width, height) {
   let film = films.get(key);
   if (!film) {
     const { source, offset } = prepareManimSource(code);
-    film = { key };
-    film.promise = record(source, ...size, spec).then(({ chunks, error }) => {
+    film = { key, over: overscan(size, spec.wide) };
+    film.promise = record(source, ...size, film.over, spec).then(({ chunks, error }) => {
       film.chunks = chunks;
       film.error = error && { ...error, line: error.line ? Math.max(1, error.line - offset) : null };
-      if (!film.error) film.duration = measure(chunks, size);
+      if (!film.error) film.duration = measure(chunks, size.map((side, axis) => side * film.over[axis]));
       return film;
     });
     film.promise.catch(() => films.delete(key));
@@ -207,8 +218,13 @@ function measure(chunks, [width, height]) {
 export function manimFrameAt(spec, time, width, height) {
   const film = manimFilm(spec, width, height);
   if (!film?.chunks || film.error) return null;
-  const key = `${width}x${height}:${film.key}`;
-  const entry = players.get(key) ?? makePlayer(film.chunks, width, height);
+  // A shrunk block needs no more pixels than it covers.
+  const quality = spec.wide ? Math.min(1, Math.max(0.25, spec.quality)) : 1;
+  const [w, h] = [width, height].map((side, axis) => Math.round(side * film.over[axis] * quality / 2) * 2);
+  const key = `${w}x${h}:${film.key}`;
+  const entry = players.get(key) ?? makePlayer(film.chunks, w, h);
+  // How large the frame is next to the output, for placing it.
+  entry.copy.over = film.over;
   remember(players, key, entry, maxPlayers, disposePlayer);
   const at = Math.max(0, Math.min(time, film.duration - 1e-4));
   if (entry.time === null || Math.abs(entry.time - at) > 1e-6) {
@@ -216,7 +232,7 @@ export function manimFrameAt(spec, time, width, height) {
     entry.player.wake();
     entry.player.draw();
     // A WebGPU canvas holds its picture only during the task that drew it.
-    entry.context.clearRect(0, 0, width, height);
+    entry.context.clearRect(0, 0, w, h);
     entry.context.drawImage(entry.canvas, 0, 0);
     entry.time = at;
   }
@@ -267,7 +283,9 @@ export async function loadManim(data, width, height, { strict = true } = {}) {
 
 /** Draws a block's frame where the block is placed in the output. */
 export function placeManimFrame(context, block, frame, width, height) {
-  const tilted = (block.rotateX || block.rotateY) && tiltedFrame(frame, block.rotateX ?? 0, block.rotateY ?? 0);
+  const [overX, overY] = frame.over ?? [1, 1];
+  const tilted = (block.rotateX || block.rotateY)
+    && tiltedFrame(frame, block.rotateX ?? 0, block.rotateY ?? 0, Math.max(frame.width / overX, frame.height / overY));
   // A tilted frame reaches beyond its own rectangle, on a canvas twice as large.
   const reach = tilted ? 2 : 1;
   context.save();
@@ -275,26 +293,37 @@ export function placeManimFrame(context, block, frame, width, height) {
   context.translate(width * (0.5 + block.x), height * (0.5 + block.y));
   context.rotate((block.rotateZ ?? 0) * Math.PI / 180);
   context.scale(block.scale, block.scale);
-  context.drawImage(tilted || frame, -width * reach / 2, -height * reach / 2, width * reach, height * reach);
+  const [w, h] = [width * reach * overX, height * reach * overY];
+  context.drawImage(tilted || frame, -w / 2, -h / 2, w, h);
   context.restore();
 }
 
 // The frame last shown for a block: it stands in while a changed block is recorded again.
 const shownSpecs = new Map();
 
+/**
+ * The picture of a block at `local` seconds. While a changed code block is recorded again, the
+ * frame of what it was stands in.
+ */
+export function manimBlockFrame(block, data, local, width, height) {
+  if (block.port) return manimBackdropAt(block.background, local, width, height);
+  const spec = manimSpec(block, data);
+  const frame = manimFrameAt(spec, local, width, height);
+  if (frame) {
+    remember(shownSpecs, block.id, spec, maxFilms);
+    return frame;
+  }
+  return !manimFilm(spec, width, height)?.error && shownSpecs.has(block.id)
+    ? manimFrameAt(shownSpecs.get(block.id), local, width, height) : null;
+}
+
 export function drawManim(context, data, time, width, height) {
   for (const block of manimBlocksAt(data, time)) {
     const local = time - block.start;
-    let frame;
-    if (block.port) frame = manimBackdropAt(block.background, local, width, height);
-    else {
-      const spec = manimSpec(block, data);
-      frame = manimFrameAt(spec, local, width, height);
-      if (frame) remember(shownSpecs, block.id, spec, maxFilms);
-      else if (!manimFilm(spec, width, height)?.error && shownSpecs.has(block.id)) {
-        frame = manimFrameAt(shownSpecs.get(block.id), local, width, height);
-      }
-    }
-    if (frame) placeManimFrame(context, block, frame, width, height);
+    let frame = manimBlockFrame(block, data, local, width, height);
+    if (!frame) continue;
+    const { exit } = block;
+    if (exit) frame = exitFrame(frame, exit.effect, (block.duration - local - 1 / filmFps) / Math.min(exit.time, block.duration));
+    placeManimFrame(context, block, frame, width, height);
   }
 }

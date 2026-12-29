@@ -1,6 +1,6 @@
 # VideoNodes Studio
 
-**Version: 0.49 Beta**
+**Version: 0.50 Beta**
 
 ![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
@@ -13,6 +13,17 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.50 Beta — 2026-12-30
+
+Updates to the [AI ManimGX card](#ai-manimgx):
+
+- **Exit effects** are now available for every block that did not have one, with an adjustable length.
+- **Content settings stay editable.** Select a block made from the library again to change its texts, colors, sizes, fonts, and effects. The blocks of the example timelines have these settings too.
+- **Create controls from the code** reads a block written by hand or by AI, and offers controls for its colors, numbers, texts, and options.
+- **Restore the state before the changes** takes a block back to how it was before you used its controls.
+- Added **Undo** and **Redo** to the editor, also on `Ctrl+Z` and `Ctrl+Y`.
+- Fixed content being cut off when a block is moved, shrunk, or rotated, most visibly after switching a 16:9 animation to a portrait output.
 
 ### 0.49 Beta — 2026-12-29
 
@@ -242,6 +253,10 @@ A block with settings opens a panel before you add it, and **Empty block** start
 - Drag a layer on the preview to move it and use the scroll wheel to resize it. **Rotation** tilts it around the X, Y, or Z axis. **3D view** turns the camera of a 3D block.
 - Drag blocks to change their time and track. Draw a box from an empty spot, or `Ctrl`/`Shift`-click, to select several. Selected blocks move together, and can be copied, hidden, or deleted.
 - Use the bar below the timeline to scroll and zoom. `Ctrl` + wheel zooms and `Shift` + wheel scrolls.
+- **Content settings** of the selected block changes what it shows. For a block you wrote yourself, or got from AI, **Create controls from the code** builds these controls. **Restore the state before the changes** undoes what the controls did; code you edit and run by hand becomes the new starting point.
+- **Exit effect** and its length set how a block leaves the screen.
+- **Undo** and **Redo** in the header, or `Ctrl+Z` and `Ctrl+Y`, step through your edits. In a text field these keys act on the typed text.
+- A block you move, shrink, or rotate is recalculated with the content that lies outside the frame, which takes a few seconds the first time. Use this to fit a 16:9 layout into a portrait output.
 - **Code editor** shows the Python of a block with syntax highlighting and error messages, offers a quick fix or an AI fix, and can split independent parts of a block into separate blocks.
 - **AI chat** builds or changes blocks from a description, using the model selected under [AI connections](#ai-connections). The app runs the returned code to check it and asks the model to correct failures once. Review the result: a model can produce a wrong explanation from code that runs.
 

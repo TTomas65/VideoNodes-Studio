@@ -12,12 +12,31 @@ from manimgx import _engine
 from manimgx.drawing import typesetting
 from manimgx.mobjects.text import Text
 from manimgx.config import Config, config
+from manimgx.rendering import feed
 from manimgx.scene import Camera, Scene
 
 SHIPPED_FONTS = typesetting.FONTS
 THETA, PHI = Camera.get_theta, Camera.get_phi
+VIEW, WIDTH = feed.view, Config.frame_width
 
-def run(source, width, height, fps, font, folder, pictures, turn, rise, send):
+def widen(x, y):
+    """Records x by y times the frame around it. The block code keeps the frame it lays out in."""
+    if x == 1 and y == 1:
+        feed.view, Config.frame_width = VIEW, WIDTH
+        return
+    Config.frame_width = property(lambda c: c.frame_height * c.pixel_width / x / (c.pixel_height / y))
+    wide_w = property(lambda camera: camera.frame.width * x)
+    wide_h = property(lambda camera: camera.frame.height * y)
+    def view(*args, **kwargs):
+        kept = Camera.frame_width, Camera.frame_height
+        Camera.frame_width, Camera.frame_height = wide_w, wide_h
+        try:
+            return VIEW(*args, **kwargs)
+        finally:
+            Camera.frame_width, Camera.frame_height = kept
+    feed.view = view
+
+def run(source, width, height, fps, font, folder, pictures, turn, rise, over_x, over_y, send):
     out = lambda data: send(to_js(data))
     path = Path("/home/pyodide/scene.py")
     try:
@@ -38,7 +57,11 @@ def run(source, width, height, fps, font, folder, pictures, turn, rise, send):
         defaults = Config()
         for field in dataclasses.fields(Config):
             setattr(config, field.name, getattr(defaults, field.name))
-        config.pixel_width, config.pixel_height, config.frame_rate = width, height, fps
+        # The frame's short side is 8 units, whatever is recorded around it.
+        widen(over_x, over_y)
+        if over_x != 1 or over_y != 1:
+            config.frame_height = 8.0 * max(1.0, height / width)
+        config.pixel_width, config.pixel_height, config.frame_rate = round(width * over_x), round(height * over_y), fps
         config.background_opacity = 0.0
         spec = importlib.util.spec_from_file_location("scene", path)
         module = importlib.util.module_from_spec(spec)
@@ -111,10 +134,10 @@ onmessage = ({ data }) => {
   }
   queue = queue.then(async () => {
     const { py, run } = await booted;
-    const { id, source, width, height, fps, font, fonts, images, view } = data;
+    const { id, source, width, height, fps, font, fonts, images, view, over } = data;
     postMessage({ id, started: true });
     const failure = run(source, width, height, fps, font ?? '', fontFolder(py, fonts),
-      imageFolder(py, images), view?.[0] ?? 0, view?.[1] ?? 0, (bytes) => postMessage({ id, chunk: bytes }, [bytes.buffer]));
+      imageFolder(py, images), view?.[0] ?? 0, view?.[1] ?? 0, over?.[0] ?? 1, over?.[1] ?? 1, (bytes) => postMessage({ id, chunk: bytes }, [bytes.buffer]));
     postMessage({ id, done: true, error: failure ? JSON.parse(failure) : null });
   }).catch((error) => postMessage({ id: data.id, done: true, error: { message: String(error?.message ?? error) } }));
 };

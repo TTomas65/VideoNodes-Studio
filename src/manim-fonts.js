@@ -42,7 +42,12 @@ export function usedManimFonts(blocks, fonts) {
 }
 
 /** What the runtime needs to record a block; `assets` holds the card's fonts and pictures. */
-export const manimSpec = (block, { fonts, images } = {}) => ({ code: block.code, font: block.font ?? '',
+// A block that is moved, shrunk or turned shows more than the frame it was made for.
+const wider = (block) => Boolean(Math.abs(block.x ?? 0) > 0.001 || Math.abs(block.y ?? 0) > 0.001 || (block.scale ?? 1) < 0.999
+  || block.rotateX || block.rotateY || block.rotateZ);
+
+export const manimSpec = (block, { fonts, images } = {}) => ({ wide: wider(block), quality: block.scale ?? 1,
+  code: block.code, font: block.font ?? '',
   fonts: manimBlockFonts(block, fonts), images: manimBlockImages(block, images),
   view: [block.viewTurn ?? 0, block.viewRise ?? 0] });
 

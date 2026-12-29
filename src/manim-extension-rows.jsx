@@ -1,21 +1,14 @@
 // The rows and settings of the loaded extensions in the block library.
 import { BrainCircuit, Gauge, Lightbulb, MessageSquare, Workflow } from 'lucide-react';
-import { locale, t } from './i18n';
-import {
-  calloutCode, calloutDirections, neuralCode, neuralLayers, neuronShapes, processCode, processDirections, progressCode,
-  progressStyles, spotlightCode, spotlightShapes,
-} from './manim-extensions';
+import { t } from './i18n';
+import { calloutDirections, neuralLayers, neuronShapes, processDirections, progressStyles, spotlightShapes } from './manim-extensions';
 
 export const extensionHeadings = { shape: 'Alakzatok', space: '2D és 3D térbeli alakzatok' };
 export const extensionIcons = { spotlight: Lightbulb, callout: MessageSquare, process: Workflow, progress: Gauge, neural: BrainCircuit };
 
-/**
- * For each extension: the block its settings make (null if they are not usable) and its
- * controls. `ui` are the controls of its panel, `values` its settings, `set` changes them.
- */
+/** The controls of each extension: `values` are its settings, `ui` the controls of its panel. */
 export const extensionPanels = {
   spotlight: {
-    block: (values) => ({ code: spotlightCode(values) }),
     settings: (values, ui) => <>
       {ui.select('shape', t('A kivágás alakja'), spotlightShapes)}
       <svg className="manim-shape-preview" viewBox="-71 -40 142 80" aria-hidden="true">
@@ -34,8 +27,6 @@ export const extensionPanels = {
     </>,
   },
   callout: {
-    sample: { text: 'Itt a lényeg!' },
-    block: (values) => values.text.trim() ? { code: calloutCode(values) } : null,
     settings: (values, ui) => <>
       {ui.area('text', t('A buborék szövege'))}
       {ui.select('direction', t('A csúcs iránya'), calloutDirections)}
@@ -46,8 +37,6 @@ export const extensionPanels = {
     </>,
   },
   process: {
-    sample: { text: 'Adatgyűjtés\nTanítás\nKiértékelés' },
-    block: (values) => values.text.trim() ? { code: processCode(values) } : null,
     settings: (values, ui) => <>
       {ui.area('text', t('Lépések (soronként egy, legfeljebb 8)'))}
       {ui.select('direction', t('Elrendezés'), processDirections)}
@@ -59,8 +48,6 @@ export const extensionPanels = {
     </>,
   },
   progress: {
-    sample: { label: 'Elkészült' },
-    block: (values) => ({ code: progressCode(values) }),
     settings: (values, ui) => <>
       {ui.select('style', t('Megjelenítés módja'), progressStyles)}
       {ui.slider('value', t('Érték (%)'), 0, 100, 1)}
@@ -75,8 +62,6 @@ export const extensionPanels = {
     </>,
   },
   neural: {
-    sample: { title: 'Mesterséges neurális hálózat' },
-    block: (values) => neuralLayers(values.layers) ? { code: neuralCode({ ...values, language: locale().slice(0, 2) }) } : null,
     settings: (values, ui) => <>
       {ui.expression('layers', t('Rétegek (sor×oszlop, vesszővel elválasztva)'))}
       {!neuralLayers(values.layers) && <p className="manim-error" role="alert">{t('2–7 réteget adj meg, összesen legfeljebb 130 neuronnal, például: 5x5, 4x4, 1x4')}</p>}

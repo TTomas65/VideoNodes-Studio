@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Blocks, ChevronDown, Code2, Copy, Eye, EyeOff, FolderOpen, Image, Move, Orbit, Pause, Play, Plus, Rotate3d, RotateCcw, Save, Send, Sigma, Trash2, X,
+  Blocks, ChevronDown, Code2, Redo2, SlidersHorizontal, Undo2, Copy, Eye, EyeOff, FolderOpen, Image, Move, Orbit, Pause, Play, Plus, Rotate3d, RotateCcw, Save, Send, Sigma, Trash2, X,
 } from 'lucide-react';
 import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { formatNumber, t } from './i18n';
@@ -9,6 +9,9 @@ import { usePlayback, usePlaybackFocus } from './playback';
 import { resolutions } from './project';
 import { RangeInput } from './range-input';
 import { askManim, mergeManimBlocks } from './manim-ai';
+import { CodeSettings, PresetSettings } from './manim-block-settings';
+import { ExitFields } from './manim-preset-panels';
+import { activePreset } from './manim-presets';
 import { AiProgress, AiStats, useAiRun } from './manim-ai-status';
 import { sourcePayload } from './ai-sources';
 import AiSources from './ai-sources-panel';
@@ -24,7 +27,7 @@ import { exampleTimeline, manimExampleTimelines } from './manim-showcase';
 import { isSavedManimTimeline, manimTimelineContent, saveManimBlock, saveManimTimeline } from './manim-library';
 import ManimClearDialog from './manim-clear-dialog';
 import ManimLibraryDialog from './manim-library-dialog';
-import { drawManim, loadManim, loadManimFilm, manimBackdropAt, manimErrorText, manimFilm, manimFrameAt, manimStatus, placeManimFrame, subscribeManim } from './manim-runtime';
+import { drawManim, loadManim, loadManimFilm, manimBlockFrame, manimErrorText, manimFilm, manimStatus, placeManimFrame, subscribeManim } from './manim-runtime';
 import ManimSaveDialog from './manim-save-dialog';
 import {
   defaultManim, defaultManimSeconds, manimBlocksAt, manimDuration, manimFrame, manimScene, maxManimBlocks, maxManimCode, maxManimSeconds,
@@ -51,6 +54,61 @@ function freeTrack(blocks, start, duration) {
   return 0;
 }
 
+// The time a block needs to show its whole animation and leave.
+const fullLength = (seconds, exit) => seconds + (exit?.time ?? 0);
+
+const historyLimit = 100;
+// Changes closer together than this, or made in one drag, are one step.
+const stepGap = 600;
+
+/**
+ * Undo and redo of what the editor works on. `quiet` marks the next change as one the user did
+ * not make; `drag` tells which drag is going on.
+ */
+function useHistory(draft, dropped, restore, drag) {
+  const held = useRef(null);
+  const [, setSteps] = useState(0);
+  const content = () => JSON.stringify([draft.tracks, draft.blocks, (draft.fonts ?? []).length, (draft.images ?? []).length, [...dropped]]);
+  held.current ??= { past: [], future: [], now: { draft, dropped }, content: content(), at: 0, group: null, silent: false };
+  useEffect(() => {
+    const history = held.current;
+    const next = content();
+    const silent = history.silent;
+    history.silent = false;
+    if (next !== history.content && !silent) {
+      const group = drag.current;
+      const together = group ? history.group === group : performance.now() - history.at < stepGap;
+      if (!together) history.past = [...history.past.slice(1 - historyLimit), history.now];
+      history.future = [];
+      history.at = performance.now();
+      history.group = group;
+      setSteps((value) => value + 1);
+    }
+    history.now = { draft, dropped };
+    history.content = next;
+  }, [draft, dropped]);
+
+  const step = (from, to) => {
+    const history = held.current;
+    const state = history[from].pop();
+    if (!state) return;
+    history[to].push(history.now);
+    history.now = state;
+    history.content = JSON.stringify([state.draft.tracks, state.draft.blocks, (state.draft.fonts ?? []).length,
+      (state.draft.images ?? []).length, [...state.dropped]]);
+    history.at = 0;
+    restore(state);
+    setSteps((value) => value + 1);
+  };
+  return {
+    canUndo: held.current.past.length > 0,
+    canRedo: held.current.future.length > 0,
+    undo: () => step('past', 'future'),
+    redo: () => step('future', 'past'),
+    quiet: () => { held.current.silent = true; },
+  };
+}
+
 function AngleSlider({ label, value, limit, held, onChange }) {
   const [moving, setMoving] = useState(null);
   const shown = moving ?? value;
@@ -73,7 +131,7 @@ function useFilms(blocks, assets, width, height) {
   const [failure, setFailure] = useState(null);
   const own = blocks.filter((block) => !block.port);
   const specs = own.map((block) => manimSpec(block, assets));
-  const codes = specs.map((spec) => [spec.code, spec.font, spec.view, ...spec.fonts.map(({ id }) => id),
+  const codes = specs.map((spec) => [spec.code, spec.wide, spec.font, spec.view, ...spec.fonts.map(({ id }) => id),
     ...spec.images.map(({ id }) => id)].join('\u0001')).join('\u0000');
   const backgrounds = blocks.filter((block) => block.port && !block.hidden);
   const loaded = backgrounds.map((block) => block.id).join('\u0000');
@@ -163,12 +221,36 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
   const marks = Array.from({ length: Math.floor((visible.from + visible.length) / rulerStep) - Math.ceil(visible.from / rulerStep) + 1 },
     (_, index) => Number(((Math.ceil(visible.from / rulerStep) + index) * rulerStep).toFixed(2)));
 
+  const history = useHistory(draft, dropped, (state) => {
+    automatic.current.clear();
+    setDraft(state.draft);
+    setDropped(state.dropped);
+  }, drag);
+  // Ctrl+Z and Ctrl+Y, except where they belong to a text being typed. They are taken from the whole window:
+  // with the focus on nothing, the browser would undo the last typing in a field instead.
+  function historyKey(event) {
+    const key = event.key.toLowerCase();
+    if (!editor || codeEditor || !(event.ctrlKey || event.metaKey) || (key !== 'z' && key !== 'y')) return;
+    if (event.target.matches('textarea, input:not([type=range]):not([type=color]):not([type=checkbox])')) return;
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) history.redo();
+    else history.undo();
+  }
+  const keys = useRef(historyKey);
+  keys.current = historyKey;
+  useEffect(() => {
+    const listen = (event) => keys.current(event);
+    window.addEventListener('keydown', listen, true);
+    return () => window.removeEventListener('keydown', listen, true);
+  }, []);
+
   useEffect(() => { dialog.current.showModal(); }, []);
   // A picture added as a layer while the editor is open gets its clip in the draft too.
   useEffect(() => setDraft((current) => {
     const placed = new Set(current.blocks.map((block) => `${block.port} ${block.sourceId}`));
     if (inputs.every((input) => placed.has(`${input.port} ${input.sourceId}`))) return current;
     const scene = manimScene(current, inputs);
+    history.quiet();
     return { ...current, tracks: scene.tracks, blocks: scene.blocks.map(storedManimBlock) };
   }), [inputs]);
   useEffect(() => () => request.current?.abort(), []);
@@ -211,8 +293,10 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     const known = draft.blocks.filter((block) => automatic.current.has(block.id) && film(block)?.duration);
     if (!known.length) return;
     for (const block of known) automatic.current.delete(block.id);
+    // Fitting the length is part of the change that asked for it.
+    history.quiet();
     setDraft((current) => ({ ...current, blocks: current.blocks.map((block) => known.some(({ id }) => id === block.id)
-      ? { ...block, duration: Math.max(manimFrame, film(block).duration) } : block) }));
+      ? { ...block, duration: Math.max(manimFrame, fullLength(film(block).duration, block.exit)) } : block) }));
   }, [version, draft]);
 
   useEffect(() => {
@@ -400,7 +484,7 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     for (const block of manimBlocksAt(shown, playback.time).reverse()) {
       if (Boolean(block.port) !== backgrounds) continue;
       const local = playback.time - block.start;
-      const frame = block.port ? manimBackdropAt(block.background, local, width, height) : manimFrameAt(manimSpec(block, shown), local, width, height);
+      const frame = manimBlockFrame(block, shown, local, width, height);
       if (!frame) continue;
       // The block is drawn as it is placed, around the pointer only.
       const reach = 8;
@@ -591,6 +675,36 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     }} />
   </label>;
 
+  // A block that lasts exactly as long as its animation keeps doing so when that changes.
+  const fits = (block) => {
+    const length = film(block)?.duration;
+    return length > 0 && Math.abs(block.duration - fullLength(length, block.exit)) < 0.1;
+  };
+
+  function rewrite(block, change, image) {
+    if (change.code !== block.code && fits(block)) automatic.current.add(block.id);
+    const original = block.original ?? { code: block.code, preset: block.preset, font: block.font };
+    setDraft((current) => {
+      const images = image ? mergeManimImages(current.images, [image]) : current.images;
+      return { ...current, ...(images?.length && { images }),
+        blocks: current.blocks.map((item) => item.id === block.id ? readManimBlock({ ...item, original, ...change }, item.id) : item) };
+    });
+  }
+
+  function restoreOriginal(block) {
+    const { code: was, preset, font } = block.original;
+    if (was !== block.code && fits(block)) automatic.current.add(block.id);
+    update(block.id, { code: was, preset, font, original: undefined });
+  }
+
+  // Code edited by hand is a new starting point for the controls.
+  const runCode = (id, next) => update(id, { code: next, ...(next !== draft.blocks.find((item) => item.id === id)?.code && { original: undefined }) });
+
+  function setExit(block, exit) {
+    const next = exit.effect === 'none' ? undefined : exit;
+    update(block.id, { exit: next, ...(fits(block) && { duration: fullLength(film(block).duration, next) }) });
+  }
+
   const apply = () => {
     initial.current = draft;
     // Pictures no block shows any more are not kept in the card.
@@ -615,6 +729,12 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
       <Sigma size={19} /><EditorHeading id={heading} beforeOpen={editor ? apply : undefined}>
         {t(editor ? 'AI ManimGX szerkesztése' : 'AI ManimGX előnézete')}
       </EditorHeading>
+      {editor && <div className="manim-history">
+        <button type="button" className="icon-button" disabled={!history.canUndo} onClick={history.undo}
+          aria-label={t('Visszavonás')} title={`${t('Visszavonás')} (Ctrl+Z)`}><Undo2 size={16} /></button>
+        <button type="button" className="icon-button" disabled={!history.canRedo} onClick={history.redo}
+          aria-label={t('Újra')} title={`${t('Újra')} (Ctrl+Y)`}><Redo2 size={16} /></button>
+      </div>}
       {editor && <div className="manim-clear" ref={clearMenu} onKeyDown={(event) => {
         if (event.key !== 'Escape' || !menuOpen) return;
         event.preventDefault();
@@ -698,18 +818,27 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
               <label className="field">{t('Név')}
                 <input value={selected.name} maxLength={80} onChange={(event) => update(selected.id, { name: event.target.value || ' ' })} />
               </label>
+              {activePreset(selected) ? <PresetSettings key={`settings ${selected.id}`} block={selected} fonts={draft.fonts ?? []}
+                images={draft.images ?? []} onUploadFont={uploadFont} onRemoveFont={removeFont}
+                onApply={(change, image) => rewrite(selected, change, image)} onRestore={() => restoreOriginal(selected)} />
+                : selected.tune ? <CodeSettings key={`settings ${selected.id}`} block={selected} onApply={(next) => rewrite(selected, { code: next })}
+                  onRestore={() => restoreOriginal(selected)} />
+                  : <button type="button" className="button" title={t('A kódból színválasztókat, csúszkákat és szövegmezőket készít')}
+                    onClick={() => update(selected.id, { tune: true })}>
+                    <SlidersHorizontal size={14} /> {t('Vezérlők létrehozása a kódból')}</button>}
               <label className="field">{t('ManimGX-kód')}
                 <textarea className="manim-code" value={code} spellCheck={false} maxLength={maxManimCode} wrap="off"
                   onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {
-                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) update(selected.id, { code });
+                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) runCode(selected.id, code);
                   }} />
               </label>
-              <ManimFontField key={selected.id} value={selected.font ?? ''} fonts={draft.fonts ?? []}
-                onChange={(font) => update(selected.id, { font })}
-                onUpload={(font) => uploadFont(font, selected.id)} onRemove={removeFont} />
+              {!['title', 'textbox', 'bullets', 'lower'].includes(activePreset(selected)?.kind)
+                && <ManimFontField key={selected.id} value={selected.font ?? ''} fonts={draft.fonts ?? []}
+                  onChange={(font) => update(selected.id, { font })}
+                  onUpload={(font) => uploadFont(font, selected.id)} onRemove={removeFont} />}
               <button type="button" className="button" aria-haspopup="dialog" onClick={() => setCodeEditor({ ...selected, code })}>
                 <Code2 size={14} /> {t('Kódszerkesztő')}</button>
-              <button type="button" className="button primary" disabled={code === selected.code} onClick={() => update(selected.id, { code })}>
+              <button type="button" className="button primary" disabled={code === selected.code} onClick={() => runCode(selected.id, code)}>
                 <Play size={14} /> {t('Kód futtatása (Ctrl+Enter)')}</button>
               {selectedFilm?.error && <p className="manim-error" role="alert">{manimErrorText(selectedFilm.error)}</p>}
             </>}
@@ -719,8 +848,13 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
           </div>
           {selected.port && !selected.open && <button type="button" className="button" onClick={() => update(selected.id, { duration: null })}>
             {t('Tartson az animáció végéig')}</button>}
-          {selectedFilm?.duration > 0 && <button type="button" className="button" onClick={() => update(selected.id, { duration: selectedFilm.duration })}>
-            {t('Az animáció teljes hossza: {0} mp', short(selectedFilm.duration))}</button>}
+          {selectedFilm?.duration > 0 && <button type="button" className="button"
+            onClick={() => update(selected.id, { duration: fullLength(selectedFilm.duration, selected.exit) })}>
+            {t('Az animáció teljes hossza: {0} mp', short(fullLength(selectedFilm.duration, selected.exit)))}</button>}
+          {/* The picture block leaves through its own settings above. */}
+          {activePreset(selected)?.kind !== 'picture' && <ExitFields effect={selected.exit?.effect ?? 'none'}
+            time={selected.exit?.time ?? 1} onChange={(exit) => setExit(selected, exit)} />}
+          <h4 className="manim-subheading">{t('A blokk elhelyezése')}</h4>
           {slider('x', t('Vízszintes eltolás'), -100, 100, 1, 100, '%')}
           {slider('y', t('Függőleges eltolás'), -100, 100, 1, 100, '%')}
           {slider('scale', t('Méret'), 10, 300, 1, 100, '%')}
@@ -827,7 +961,7 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     {clearing && <ManimClearDialog onClose={() => setClearing(null)} onDiscard={() => clearTimeline(clearing.wiring)}
       onSave={() => setSaving({ title: 'Idővonal mentése', save: saveTimeline, then: () => clearTimeline(clearing.wiring) })} />}
     {codeEditor && <ManimCodeEditor cardId={cardId} block={codeEditor} assets={draft} width={width} height={height} canSplit
-      onApply={(next) => { setCode(next); update(codeEditor.id, { code: next }); }}
+      onApply={(next) => { setCode(next); runCode(codeEditor.id, next); }}
       onSplit={(parts) => split(codeEditor.id, parts)} onClose={() => setCodeEditor(null)} />}
   </dialog>, document.body);
 }

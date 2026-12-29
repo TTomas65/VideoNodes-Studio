@@ -39,14 +39,15 @@ function setup() {
  * positive x, the right side for a positive y. The result is twice as large as the frame,
  * centred on the same point; null if WebGL is not available.
  */
-export function tiltedFrame(frame, x, y) {
+export function tiltedFrame(frame, x, y, side = Math.max(frame.width, frame.height)) {
   if (!gl || gl.isContextLost()) setup();
   if (!gl) return null;
   const { width, height } = frame;
   const canvas = gl.canvas;
   if (canvas.width !== width * 2 || canvas.height !== height * 2) Object.assign(canvas, { width: width * 2, height: height * 2 });
   const [a, b] = [x * Math.PI / 180, y * Math.PI / 180];
-  const eye = Math.max(width, height) * 1.8;
+  // `side` is that of the output frame, so a wider recording leans no differently.
+  const eye = side * 1.8;
   const corner = (u, v) => {
     const [px, py] = [(u - 0.5) * width, (0.5 - v) * height];
     // Turned about the horizontal axis first, then the vertical one.
