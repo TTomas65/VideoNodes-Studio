@@ -293,10 +293,21 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     const known = draft.blocks.filter((block) => automatic.current.has(block.id) && film(block)?.duration);
     if (!known.length) return;
     for (const block of known) automatic.current.delete(block.id);
+    // The lengths are read now: by the time the update below runs, a block may have been changed
+    // into one that has not been recorded yet.
+    const measured = new Map(known.map((block) => [block.id, { code: block.code, length: film(block).duration }]));
     // Fitting the length is part of the change that asked for it.
     history.quiet();
-    setDraft((current) => ({ ...current, blocks: current.blocks.map((block) => known.some(({ id }) => id === block.id)
-      ? { ...block, duration: Math.max(manimFrame, fullLength(film(block).duration, block.exit)) } : block) }));
+    setDraft((current) => ({ ...current, blocks: current.blocks.map((block) => {
+      const found = measured.get(block.id);
+      if (!found) return block;
+      // Changed code is measured again when its own film is ready.
+      if (found.code !== block.code) {
+        automatic.current.add(block.id);
+        return block;
+      }
+      return { ...block, duration: Math.max(manimFrame, fullLength(found.length, block.exit)) };
+    }) }));
   }, [version, draft]);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 # VideoNodes Studio
 
-**Version: 0.50 Beta**
+**Version: 0.51 Beta**
 
 ![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
@@ -13,6 +13,12 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.51 Beta — 2026-12-30
+
+- Added a second sample project, **BUEK_2027! _HUN**: a three-minute New Year presentation in Hungarian, built with the [AI ManimGX card](#ai-manimgx) on a blackboard background, with a transition and a 3D end title. Open it from **Load** in the header, next to **Start_Animation**.
+- Fixed a crash of the AI ManimGX editor (`Cannot read properties of undefined (reading 'duration')`) that could happen when a block changed while the length of a new block was being set.
+- Added missing English texts in the AI ManimGX editor: **Choose another picture** and **Move the block**.
 
 ### 0.50 Beta — 2026-12-30
 
@@ -121,7 +127,7 @@ VideoNodes Studio opens in English on first launch. Choose **English** or **Magy
 
 ## Make your first video
 
-1. The default **Start_Animation** project combines animated 3D titles and generated backgrounds in the **Video Editor**, then connects that composition to **FFmpeg Render** and the **Video player**. Select **Sample** to reopen it.
+1. The default **Start_Animation** project combines animated 3D titles and generated backgrounds in the **Video Editor**, then connects that composition to **FFmpeg Render** and the **Video player**. Select **Sample** to reopen it. **Load** also offers **BUEK_2027! _HUN**, a longer example made with AI ManimGX.
 2. Press play on the **Video player** card to watch the live sequence.
 3. Open **Edit 3D text** on a title card or **Edit background** to change the visuals.
 4. Open **Video Editor** to change the order, timing, layering, or positioning of the clips.

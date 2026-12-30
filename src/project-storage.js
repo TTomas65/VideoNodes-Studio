@@ -3,14 +3,17 @@ import { listDiskBackups, readDiskBackup } from './backups';
 import { accessBrowserStore } from './browser-store';
 import { listLibraryFiles, makeLibraryDocument, saveLibraryDocument } from './save-library';
 import { restoreLayerAssets } from './project-layer-assets';
-import { restoreInlineAssets } from './project-archive';
+import { dataUrl, restoreInlineAssets } from './project-archive';
 import starter from '../backups/starter.json';
 import starterPreview from '../backups/starter.png';
+import buekPreview from '../backups/buek-2027-hun.jpg';
 
 const previousStarterKey = `${storageKey}-previous-starter`;
 const previewKey = 'gallery:';
 const projectKey = 'archive:';
 export const starterBackup = { id: 'starter', source: 'starter', title: starter.name, preview: starterPreview };
+const examples = [{ id: 'example-buek-2027-hun', source: 'starter', title: 'BUEK_2027! _HUN', preview: buekPreview,
+  load: () => import('../backups/buek-2027-hun.json') }];
 
 export async function saveProject(snapshot, preview, previousStarterSnapshot, folder) {
   const document = makeLibraryDocument('project', snapshot.name, snapshot, preview);
@@ -49,10 +52,28 @@ export async function listProjectBackups() {
   const error = disk.status === 'rejected' ? disk.reason.message : null;
   const files = library.status === 'fulfilled' ? library.value : [];
   const seen = new Set(files.map(({ id }) => id));
-  return { entries: [starterBackup, ...files, ...entries.filter(({ id }) => !seen.has(id))], error };
+  return { entries: [starterBackup, ...examples, ...files, ...entries.filter(({ id }) => !seen.has(id))], error };
+}
+
+// Bundled examples keep their pictures as files in public/; a project needs them embedded.
+async function readExample({ load }) {
+  const { default: example } = await load();
+  const project = structuredClone(example);
+  const pictures = [];
+  JSON.stringify(project, function collect(key, value) {
+    if (key === 'src' && typeof value === 'string' && value.startsWith('examples/')) pictures.push(this);
+    return value;
+  });
+  await Promise.all(pictures.map(async (picture) => {
+    const response = await fetch(new URL(`${import.meta.env.BASE_URL}${picture.src}`, document.baseURI));
+    if (!response.ok) throw new Error('A mintaprojekt képei nem tölthetők be.');
+    picture.src = await dataUrl(await response.blob());
+  }));
+  return readProject(project);
 }
 
 export async function openProjectBackup(entry) {
+  if (entry.load) return readExample(entry);
   if (entry.source === 'starter') return makeExample();
   const snapshot = entry.data ?? (entry.source === 'disk' ? await readDiskBackup(entry.id) : await accessBrowserStore('readonly', (store) => {
     const request = store.get(`${projectKey}${entry.id}`);
