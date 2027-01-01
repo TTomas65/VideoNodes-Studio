@@ -98,5 +98,5 @@ export function audioGain(clip, time) {
   const { fadeIn, fadeOut } = clip;
   const enter = fadeIn ? audioFadeCurves[fadeIn.curve ?? 'linear'].gain(clamp((at - fadeIn.start) / fadeIn.length, 0, 1)) : 1;
   const exit = fadeOut ? audioFadeCurves[fadeOut.curve ?? 'linear'].gain(clamp(1 - (at - fadeOut.start) / fadeOut.length, 0, 1)) : 1;
-  return enter * exit;
+  return enter * exit * (clip.gain ?? 1);
 }

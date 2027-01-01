@@ -118,12 +118,13 @@ export function renderCapabilityIssue(settings, caps, audio = false) {
 export function cardCapabilityIssue(type, data, caps, { videoFormat, renderAudio }) {
   if (!caps) return null;
   if (type === 'render') return renderCapabilityIssue(data, caps, renderAudio);
-  if (type === 'audio') {
+  if (type === 'audio' || type === 'sfx') {
     return !caps.audioWaveform || !caps.audioMix
       ? { notice: message('A teljes hangszerkesztéshez Web Audio szükséges. A hullámforma vagy a szintmérő korlátozott lehet.') }
       : null;
   }
   if (!caps.canvas2d) return canvasIssue();
+  if (type === 'threejs' && (typeof OffscreenCanvas === 'undefined' || !supports(vantaWebGl(caps)))) return unavailable('Az AI Three.js kártyához WebGL és friss Chrome, Edge vagy Firefox szükséges.');
   if (type === 'manim' && !navigator.gpu) return unavailable('A ManimGX megjelenítéséhez WebGPU szükséges. Használj friss Chrome vagy Edge böngészőt.');
   if ((type === 'text3d' || type === 'ribbonText') && !supports(vantaWebGl(caps))) return unavailable('A valós idejű 3D szöveghez WebGL szükséges.');
   if (type === 'background') return backgroundCapabilityIssue(data, caps);

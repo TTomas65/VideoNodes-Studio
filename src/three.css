@@ -1,0 +1,41 @@
+/* AI Three.js card: what the AI ManimGX styles (manim.css) do not cover. */
+.three-params { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.three-params > * { flex: none; }
+.three-params textarea, .three-params input:not([type]), .three-params select,
+.three-image select { width: 100%; min-width: 0; }
+.three-params textarea { resize: vertical; }
+.three-image { display: flex; flex-direction: column; gap: 6px; }
+.three-image img { max-width: 100%; max-height: 100px; align-self: center; object-fit: contain; }
+.three-category { display: flex; flex-direction: column; gap: 6px; }
+.manim-inspector .three-params .field textarea, .manim-inspector .three-params .field input:not([type]),
+.manim-inspector .three-params .field select, .manim-config .field textarea, .manim-config .field input:not([type]),
+.manim-config .field select { min-height: 31px; padding: 5px 7px; border: 1px solid #ffffff1b; border-radius: 5px; background: #17191f; color: #e7eaf1; font: inherit; }
+[data-kind="threejs"] { --layer-color: #8fe3d0; --layer-clip: #215a55; }
+.node-icon.threejs { background: linear-gradient(135deg, #e8fffa, #7fe0cc 48%, #4f8fd8 78%, #c9b8ff); }
+.three-keys { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.three-keys > * { flex: none; }
+.three-keys ol { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.three-keys li { display: flex; align-items: center; gap: 4px; }
+.three-keys li > .button { flex: 1; min-width: 0; justify-content: flex-start; gap: 6px; text-align: left; }
+.three-keys li[data-here="true"] > .button { border-color: #ffd166; }
+.three-keys li[data-outside="true"] { opacity: .5; }
+.three-keys li strong { flex: none; }
+.three-keys li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a9b1c4; font-weight: 400; }
+.three-keys li svg { flex: none; color: #ffd166; }
+.three-dialog .manim-clip .three-key { position: absolute; z-index: 2; bottom: 2px; width: 9px; height: 9px; margin-left: -5px; transform: rotate(45deg); background: #ffd166; border: 1px solid #3d2d00; cursor: ew-resize; touch-action: none; }
+.three-dialog .manim-clip .three-key[data-here="true"] { background: #fff; border-color: #ffd166; box-shadow: 0 0 0 2px #ffd16688; }
+.three-dialog .manim-transport .three-key-button[aria-pressed="true"] { color: #ffd166; }
+.three-dialog .manim-timeline { max-height: 300px; }
+.three-dialog .manim-track-names > .three-sound-name { gap: 4px; color: #d9b56c; }
+.three-dialog .three-sound-lane { background: #c79a4a0d; }
+.three-dialog .three-sound-clip { border-color: #b58c45; background: #4a3a1c; }
+.three-dialog .three-sound-clip[aria-pressed="true"] { border-color: #fff; background: #6b5326; }
+.three-dialog .three-sound-clip[data-input="true"] { border-color: #6fc2ae; background: #1f423b; }
+.three-dialog .three-sound-clip[data-input="true"][aria-pressed="true"] { border-color: #fff; background: #2c6355; }
+.three-dialog .three-sound-clip[data-error="true"] { border-color: #ff8f8f; background: #6b343c; }
+.three-dialog .three-sound-clip .audio-waveform { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; pointer-events: none; }
+.three-dialog .three-sound-clip span { position: relative; text-shadow: 0 0 3px #000; }
+.three-dialog .three-sound-clip i { z-index: 1; }
+.three-audio-models .three-params { margin-top: 6px; }
+.three-dialog .three-track-adders { display: flex; gap: 4px; padding: 5px; }
+.three-dialog .three-track-adders > .button { flex: 1; min-width: 0; gap: 1px; padding: 4px 2px; justify-content: center; }

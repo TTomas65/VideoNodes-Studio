@@ -40,6 +40,9 @@ p.animated.text3d-anchor{width:76%;height:clamp(4rem,14svh,9rem)}
 .base a,button,footer a{border:1px solid #ffffff60;color:inherit;display:grid;place-items:center;cursor:pointer;background:#0b0d1526;border-radius:50%;width:48px;height:48px;font-size:22px}
 button{margin-left:auto}
 button[hidden]{display:none}
+#sound:before{content:"♪";font-size:22px;line-height:1}
+#sound[aria-pressed=false]:before{opacity:.55;text-decoration:line-through}
+#sound+#transport{margin-left:0}
 button span{width:12px;height:15px;border-inline:4px solid currentColor}
 button[data-state=play] span{border:8px solid transparent;border-left:13px solid currentColor;width:0;height:0;transform:translateX(6px)}
 button[data-state=replay] span{border:0;width:auto;height:auto}
@@ -101,3 +104,19 @@ figure{width:100%;overflow:hidden}
   .cinema figure{position:relative;grid-row:1;margin-bottom:1.5rem;mask-image:none}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.action{transition:none}}
+/* AI Three.js: painted at the shape of its place, so the canvas takes its size from the page. */
+canvas.three-canvas{width:100%;height:auto;aspect-ratio:16/9}
+.art canvas.three-canvas{position:absolute;inset:0;height:100%;aspect-ratio:auto}
+.animated canvas.three-canvas{top:0;transform:none;height:100%;aspect-ratio:auto}
+.extra-layer.three-canvas{height:100%;aspect-ratio:auto}
+.brand-three{display:block;width:7em;height:2.4em;flex:none}
+.brand-three canvas.three-canvas{height:100%;aspect-ratio:auto}
+.cinema figure canvas.three-canvas{height:100%;aspect-ratio:auto}
+@media(max-width:760px){.cinema figure canvas.three-canvas{height:auto;aspect-ratio:16/9}}
+/* The featured media alone. */
+.solo{overflow:hidden;background:#000}
+.solo-stage{position:fixed;inset:0;display:grid;place-items:center}
+.solo-stage>*{grid-area:1/1;min-width:0;min-height:0}
+.solo-stage>#background,.solo-stage>#backdrop{width:100%;height:100%;object-fit:cover;aspect-ratio:auto}
+.solo-stage>#media{width:min(100vw,177.78vh);height:auto;aspect-ratio:16/9}
+.solo-stage>#media.three-canvas{width:100vw;height:100vh;height:100dvh;aspect-ratio:auto}

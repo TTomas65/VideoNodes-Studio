@@ -40,7 +40,7 @@ const log = (message, kind = 'info', area = 'Projekt') => ({ id: crypto.randomUU
 const nodeKinds = Object.keys(label);
 const paletteKinds = {
   texts: ['text', 'text3d', 'ribbonText'],
-  audio: ['audio', 'audioVisual'],
+  audio: ['audio', 'sfx', 'audioVisual'],
   effects: ['transition', 'layerEffect'],
   exports: ['render', 'html'],
 };
@@ -59,7 +59,7 @@ function readClosedPaletteGroups() {
 }
 const starterFit = { padding: { top: '8%', right: '5%', bottom: '4%', left: '4%' }, maxZoom: 1 };
 const appName = 'VideoNodes Studio';
-const version = '0.51 Beta';
+const version = '0.52 Beta';
 const moveDirections = { left: 'balra', right: 'jobbra', up: 'felfelé', down: 'lefelé' };
 const sceneSignature = (id, nodes, edges) => {
   const render = nodes.find((node) => node.id === id && node.type === 'render');
@@ -413,7 +413,7 @@ function App({ project }) {
     setDirty(true);
   }
 
-  // A picture found for a ManimGX card becomes a background card of its own, wired into the next free layer input.
+  // A picture found for an animation card becomes a background card of its own, wired into the next free layer input.
   function addManimImage(id, image) {
     const graph = current.current;
     const target = graph.nodes.find((item) => item.id === id);
@@ -421,7 +421,9 @@ function App({ project }) {
     const used = new Set(graph.edges.filter((edge) => edge.target === id).map((edge) => portIndex(edge.targetHandle, 'layer')));
     let index = 0;
     while (used.has(index)) index++;
-    if (index >= maxManimPorts) throw localizedError('A ManimGX kártya minden rétegbemenete foglalt.');
+    if (index >= maxManimPorts) {
+      throw localizedError(target.type === 'threejs' ? 'Az AI Three.js kártya minden rétegbemenete foglalt.' : 'A ManimGX kártya minden rétegbemenete foglalt.');
+    }
     const position = clearOfCards({ x: Math.round(target.position.x - cardWidths.background - 80), y: target.position.y },
       cardWidths.background, cardHeights.background);
     const made = makeNode('background', position);
@@ -476,10 +478,15 @@ function App({ project }) {
       const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count, data.ports);
       next.data = { ...data, ports };
     }
-    if (node.type === 'manim') {
+    if (node.type === 'manim' || node.type === 'threejs') {
       const ports = graph.edges.reduce((count, edge) => edge.target === id ? Math.max(count, portIndex(edge.targetHandle, 'layer') + 1) : count,
         Math.max(data.ports ?? 1, node.data.ports ?? 1));
       next.data = { ...data, ports };
+    }
+    // A saved card brought back onto a wired one keeps every sound input that has a cable.
+    if (node.type === 'threejs' || node.type === 'sfx') {
+      next.data.soundPorts = graph.edges.reduce((count, edge) => edge.target === id
+        ? Math.max(count, portIndex(edge.targetHandle, 'audio') + 1) : count, Math.max(data.soundPorts ?? 1, node.data.soundPorts ?? 1));
     }
     if (node.type === 'text3d') next.data = withText3DTexturePorts(data, node.data.textureInputs?.length ?? 0);
     removeBackgroundImageInput(node, next.data.mode);

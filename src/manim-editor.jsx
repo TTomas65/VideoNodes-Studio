@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Blocks, ChevronDown, Code2, Redo2, SlidersHorizontal, Undo2, Copy, Eye, EyeOff, FolderOpen, Image, Move, Orbit, Pause, Play, Plus, Rotate3d, RotateCcw, Save, Send, Sigma, Trash2, X,
+  Blocks, ChevronDown, ClipboardPaste, Code2, CopyPlus, Redo2, SlidersHorizontal, Undo2, Copy, Eye, EyeOff, FolderOpen, Image, Move, Orbit,
+  Pause, Play, Plus, Rotate3d, RotateCcw, Save, Scissors, Send, Sigma, Trash2, X,
 } from 'lucide-react';
 import { EditorHeading, EditorSizeButton, useEditorSize } from './editor-navigation';
 import { formatNumber, t } from './i18n';
@@ -15,9 +16,11 @@ import { activePreset } from './manim-presets';
 import { AiProgress, AiStats, useAiRun } from './manim-ai-status';
 import { sourcePayload } from './ai-sources';
 import AiSources from './ai-sources-panel';
+import { clipsSpan, copyToClipboard, placeClips, useClipboard } from './clip-clipboard';
+import { ClipButtons, ClipMenu, useClipShortcuts } from './clip-tools';
 import ManimCodeEditor from './manim-code-editor';
 import ManimFontField from './manim-font-field';
-import { manimSpec, mergeManimFonts } from './manim-fonts';
+import { manimSpec, mergeManimFonts, usedManimFonts } from './manim-fonts';
 import { mergeManimImages, usedManimImages } from './manim-images';
 import { isManim3D } from './manim-source';
 import ManimStoreDialog from './manim-store-dialog';
@@ -181,6 +184,8 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
   const initial = useRef(draft);
   const [selection, setSelection] = useState(() => draft.blocks[0] ? [draft.blocks[0].id] : []);
   const select = (id) => setSelection(id ? [id] : []);
+  const [menu, setMenu] = useState(null);
+  const clipboard = useClipboard();
   // The part of the timeline on screen; null shows all of it.
   const [view, setView] = useState(null);
   const [box, setBox] = useState(null);
@@ -379,19 +384,72 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
     }) }));
   }
 
-  // The copies follow the last of the originals, arranged as they were.
-  function copyChosen() {
-    const own = chosen.filter((block) => !block.port);
-    if (!own.length) return;
-    if (draft.blocks.length + own.length > maxManimBlocks) {
+  // ── copy, paste, duplicate ──
+  // A wired picture is there once for each cable.
+  const copyable = chosen.filter((block) => !block.port);
+  const clipsOf = (items) => {
+    const blocks = items.map(storedManimBlock);
+    return { cardId, blockKind: 'manim', blocks, sounds: [], fonts: usedManimFonts(blocks, draft.fonts),
+      images: usedManimImages(blocks, draft.images) };
+  };
+  const canPaste = clipboard?.blockKind === 'manim' && clipboard.blocks.length > 0;
+
+  // Puts copies of the blocks of `clips` on the timeline so that their first one is at `at`.
+  function insert(clips, at) {
+    if (draft.blocks.length + clips.blocks.length > maxManimBlocks) {
       setStatus({ error: true, text: t('Legfeljebb {0} blokk fér el a kártyán.', maxManimBlocks) });
       return;
     }
-    const offset = Math.max(...own.map((block) => block.start + block.duration)) - Math.min(...own.map((block) => block.start));
-    const copies = own.map((block) => readManimBlock({ ...block, start: snap(block.start + offset) }, crypto.randomUUID()));
-    setDraft((current) => ({ ...current, blocks: [...current.blocks, ...copies] }));
-    setSelection(copies.map((block) => block.id));
+    // A block below a wired background would be hidden by it.
+    const covered = (track, start, end) => shown.blocks.some((block) => block.port && !block.hidden && block.track <= track
+      && block.start < end && block.start + block.duration > start);
+    const blocks = placeClips(clips.blocks, shown.blocks, { from: clipsSpan(clips.blocks).from, at: snap(at), maxTracks: maxManimTracks,
+      allowed: (track, start, end) => !covered(track, start, end) }).map((block) => readManimBlock(block, crypto.randomUUID()));
+    setDraft((current) => {
+      const fonts = mergeManimFonts(current.fonts, clips.fonts);
+      const images = mergeManimImages(current.images, clips.images);
+      return { ...current, ...(fonts.length && { fonts }), ...(images.length && { images }), blocks: [...current.blocks, ...blocks],
+        tracks: blocks.reduce((count, block) => Math.max(count, block.track + 1), current.tracks) };
+    });
+    setSelection(blocks.map((block) => block.id));
   }
+
+  function copyChosen() {
+    if (!copyable.length) return;
+    copyToClipboard(clipsOf(copyable));
+    setStatus({ text: t('{0} elem a vágólapra került.', copyable.length) });
+  }
+  function cutChosen() {
+    if (!copyable.length) return;
+    copyChosen();
+    remove(copyable.map((block) => block.id));
+  }
+  const pasteClips = (at = playback.time) => {
+    if (canPaste) insert(clipboard, at);
+    else setStatus({ text: t('Nincs beilleszthető elem a vágólapon.') });
+  };
+  // The duplicates follow the last of the originals, arranged as they were.
+  function duplicateChosen() {
+    if (copyable.length) insert(clipsOf(copyable), clipsSpan(copyable).to);
+  }
+  useClipShortcuts(dialog, editor && !codeEditor ? { copy: copyChosen, cut: cutChosen, paste: () => pasteClips(), duplicate: duplicateChosen } : null);
+
+  // The menu of the right mouse button: on a clip for the selection, on an empty spot for pasting there.
+  function openMenu(event, item) {
+    event.preventDefault();
+    event.stopPropagation();
+    drag.current = null;
+    if (item && !selection.includes(item.id)) select(item.id);
+    setMenu({ x: event.clientX, y: event.clientY, time: item ? null : timeAt(event.clientX) });
+  }
+  const menuItems = () => [
+    { label: 'Másolás a vágólapra', keys: 'Ctrl+C', icon: Copy, disabled: !copyable.length, run: copyChosen },
+    { label: 'Kivágás', keys: 'Ctrl+X', icon: Scissors, disabled: !copyable.length, run: cutChosen },
+    { label: menu.time === null ? 'Beillesztés a lejátszófejhez' : 'Beillesztés ide', keys: 'Ctrl+V', icon: ClipboardPaste,
+      disabled: !canPaste, run: () => pasteClips(menu.time ?? playback.time) },
+    { label: 'Duplikálás', keys: 'Ctrl+D', icon: CopyPlus, disabled: !copyable.length, run: duplicateChosen },
+    { label: 'Törlés', keys: 'Delete', icon: Trash2, disabled: !copyable.length, run: () => remove(copyable.map((block) => block.id)) },
+  ];
 
   const hideChosen = (hidden) => setDraft((current) => ({ ...current,
     blocks: current.blocks.map((block) => selection.includes(block.id) ? { ...block, hidden } : block) }));
@@ -798,6 +856,8 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
             </button>
             <button type="button" className="icon-button" aria-label={t('Újrajátszás')} onClick={playback.restart}><RotateCcw size={15} /></button>
           </div>
+          {editor && <ClipButtons canCopy={copyable.length > 0} canPaste={canPaste} onCopy={copyChosen} onPaste={() => pasteClips()}
+            onDuplicate={duplicateChosen} />}
           <RangeInput aria-label={t('Előnézet pozíciója')} min={0} max={Math.max(duration, manimFrame)} step={0.01} value={playback.time}
             onChange={(event) => playback.seek(Number(event.target.value))} />
           <span className="transition-time">{short(playback.time)} / {short(duration)} {t('mp')}</span>
@@ -813,8 +873,8 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
           <p><strong>{t('{0} blokk kijelölve', chosen.length)}</strong></p>
           <p className="library-note">{t('Együtt mozgathatók az idősávon (húzással vagy a nyílbillentyűkkel). Szerkeszteni egyetlen kijelölt blokkot lehet.')}</p>
           <div className="manim-row">
-            <button type="button" className="button" disabled={chosen.every((block) => block.port)} onClick={copyChosen}>
-              <Copy size={14} /> {t('Másolás')}</button>
+            <button type="button" className="button" disabled={!copyable.length} onClick={duplicateChosen}>
+              <CopyPlus size={14} /> {t('Duplikálás')}</button>
             <button type="button" className="button" onClick={() => hideChosen(!chosen.every((block) => block.hidden))}>
               {chosen.every((block) => block.hidden) ? <Eye size={14} /> : <EyeOff size={14} />} {t(chosen.every((block) => block.hidden) ? 'Megjelenítés' : 'Elrejtés')}</button>
             <button type="button" className="button" disabled={chosen.every((block) => block.port)} onClick={() => remove(selection)}>
@@ -886,8 +946,8 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
             <button type="button" className="button" onClick={() => update(selected.id, { hidden: !selected.hidden })}>
               {selected.hidden ? <Eye size={14} /> : <EyeOff size={14} />} {t(selected.hidden ? 'Megjelenítés' : 'Elrejtés')}</button>
             {!selected.port && <>
-              <button type="button" className="button" onClick={() => add(selected, { start: selected.start + selected.duration, track: selected.track })}>
-                <Copy size={14} /> {t('Másolás')}</button>
+              <button type="button" className="button" onClick={duplicateChosen}>
+                <CopyPlus size={14} /> {t('Duplikálás')}</button>
               <button type="button" className="button" onClick={() => remove([selected.id])}><Trash2 size={14} /> {t('Törlés')}</button>
             </>}
           </div>
@@ -930,7 +990,7 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
           <div className="manim-lanes" ref={lanes} onPointerDown={holdLanes} onPointerMove={moveOnTimeline} onPointerUp={release}
             onPointerCancel={release} onDragOver={(event) => {
               if (event.dataTransfer.types.includes(dragType)) event.preventDefault();
-            }} onDrop={dropOnTimeline}>
+            }} onDrop={dropOnTimeline} onContextMenu={(event) => openMenu(event)}>
             {Array.from({ length: shown.tracks }, (_, track) => <div className="manim-lane" key={track}>
               {shown.blocks.filter((block) => block.track === track).map((block) => <div className="manim-clip" key={block.id}
                 role="button" tabIndex={0} aria-label={block.name} aria-pressed={selection.includes(block.id)}
@@ -938,7 +998,8 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
                 style={{ left: place100(block.start), width: `${block.duration / visible.length * 100}%`,
                   // The name stays in sight when the clip starts left of the view.
                   ...(block.start < visible.from && { paddingLeft: `calc(${(visible.from - block.start) / visible.length * 100}% + 7px)` }) }}
-                onPointerDown={(event) => holdClip(event, block, 'move')} onKeyDown={(event) => clipKey(event, block)}>
+                onPointerDown={(event) => holdClip(event, block, 'move')} onKeyDown={(event) => clipKey(event, block)}
+                onContextMenu={(event) => openMenu(event, block)}>
                 <span>{block.name}</span>
                 <i aria-hidden="true" onPointerDown={(event) => holdClip(event, block, 'trim')} />
               </div>)}
@@ -965,6 +1026,7 @@ export default function ManimEditor({ cardId, data, inputs: wired, editor, setti
       <button type="button" className="button" onClick={close}>{t('Mégse')}</button>
       <button type="button" className="button primary" onClick={() => { apply(); dialog.current.close(); }}>{t('Alkalmazás')}</button>
     </footer>}
+    {menu && <ClipMenu at={menu} items={menuItems()} onClose={() => setMenu(null)} />}
     {libraryOpen && <ManimLibraryDialog onTimeline={loadTimeline} onBlock={(block) => add(block)} onClose={() => setLibraryOpen(false)} />}
     {storeOpen && <ManimStoreDialog onClose={() => setStoreOpen(false)} />}
     {saving && <ManimSaveDialog {...saving} onSaved={(destination) => { saved(destination); saving.then?.(); }}

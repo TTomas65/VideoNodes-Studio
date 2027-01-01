@@ -10,7 +10,7 @@ export const defaultLayerEditor = { ports: 3, clips: [] };
 export const layerPort = (index) => `layer-${String(index + 1).padStart(2, '0')}`;
 export const layerTrackId = (clip) => clip.trackId ?? clip.id;
 export const isVisualLayer = ({ kind, adjustment }) =>
-  !adjustment && (isSpatialText(kind) || ['image', 'video', 'text', 'background', 'mediaMotion', 'layerEffect', 'effectSample', 'audioVisual', 'manim'].includes(kind));
+  !adjustment && (isSpatialText(kind) || ['image', 'video', 'text', 'background', 'mediaMotion', 'layerEffect', 'effectSample', 'audioVisual', 'manim', 'threejs'].includes(kind));
 export const compositionLayers = (composition) => (composition?.layers ?? []).flatMap((clip) =>
   clip.disabled ? [] : clip.composition ? compositionLayers(clip.composition) : [clip]);
 
@@ -62,7 +62,7 @@ export function readLayerEditor(value) {
   return { ports, clips };
 }
 
-export const canSplitLayer = (kind) => kind === 'audio' || kind === 'video' || kind === 'audioVisual' || kind === 'manim';
+export const canSplitLayer = (kind) => kind === 'audio' || kind === 'video' || kind === 'audioVisual' || kind === 'manim' || kind === 'threejs';
 export const isSoundClip = (kind) => kind === 'audio' || kind === 'audioVisual';
 
 const cache = new WeakMap();
@@ -183,7 +183,7 @@ export function makeLayerComposition(settings, sources) {
     }
     if ((kind === 'text' || isSpatialText(kind)) && !data.text.trim()) return [];
     const length = file?.duration ?? (kind === 'text' ? captionDuration(data)
-      : isSpatialText(kind) ? spatialTextDuration(kind, data) : isSoundClip(kind) || kind === 'manim' ? data.duration : kind === 'transition' ? data.seconds : 0);
+      : isSpatialText(kind) ? spatialTextDuration(kind, data) : isSoundClip(kind) || kind === 'manim' || kind === 'threejs' ? data.duration : kind === 'transition' ? data.seconds : 0);
     const timedMedia = canSplitLayer(kind);
     const available = length - offset;
     if (timedMedia && (available <= 0 || (isSoundClip(kind) && !file && !data.file))) return [];
@@ -218,7 +218,8 @@ export function layerSound(clip) {
 
 export const hasVideoSound = (clip) => clip.kind === 'video' && clip.file?.hasAudio === true;
 // Azok a klipek, amelyek hangja a sáv hangszóró gombjával némítható.
-export const hasMutableSound = (clip) => hasVideoSound(clip) || clip.kind === 'audioVisual';
+export const hasMutableSound = (clip) => hasVideoSound(clip) || clip.kind === 'audioVisual'
+  || (clip.kind === 'threejs' && Boolean(clip.data?.sounds?.length));
 export const videoSoundMuted = (clip) => clip.audioMuted ?? Boolean(clip.mask);
 
 export function makeMaskedLayer(clip, { id, mask, start, duration, feather }) {

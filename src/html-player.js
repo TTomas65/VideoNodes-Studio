@@ -11,6 +11,10 @@ const get = id => document.getElementById(id);
 const page = JSON.parse(get('scene-data').textContent);
 get('scene-data').remove();
 const button = get('transport');
+const soundButton = get('sound');
+// The soundtracks of AI Three.js cards, silent until the visitor asks for them.
+let soundtracks = [];
+let audible = false;
 let paused = false;
 let elapsed = 0, last, ended = false;
 const painters = [];
@@ -90,13 +94,63 @@ function drawResponsiveCaption(surface, caption) {
   };
 }
 
+// An AI Three.js track is painted at the size and shape of the place it fills.
+function drawResponsiveAnimation(surface, timeline, images, embeddedMasks) {
+  let paint;
+  const draw = time => paint?.(time);
+  draw.prepare = async (time, playing) => {
+    const area = surface.getBoundingClientRect();
+    if (!area.width || !area.height) return;
+    // Live 3D: a smaller picture keeps it moving on weaker machines.
+    const ratio = Math.min(devicePixelRatio, 1280 / Math.max(area.width, area.height));
+    const width = Math.max(2, Math.round(area.width * ratio / 2) * 2);
+    const height = Math.max(2, Math.round(area.height * ratio / 2) * 2);
+    if (!paint || surface.width !== width || surface.height !== height) {
+      paint?.close?.();
+      surface.width = width;
+      surface.height = height;
+      paint = makeTimelineScene(surface, timeline, images, { preview: true, transparent: true, embeddedMasks });
+    }
+    await paint.prepare?.(time, playing);
+  };
+  draw.close = () => paint?.close?.();
+  return draw;
+}
+
+// Keeps each soundtrack where its animation is.
+function syncSound() {
+  for (const { audio, duration } of soundtracks) {
+    const time = page.loop ? elapsed % duration : Math.min(elapsed, duration);
+    if (!audible || paused || document.hidden || time > duration - .05) { audio.pause(); continue; }
+    if (Math.abs(audio.currentTime - time) > .25) audio.currentTime = time;
+    if (audio.paused) audio.play().catch(() => {});
+  }
+}
+
+function toggleSound() {
+  audible = !audible;
+  if (soundButton) {
+    soundButton.setAttribute('aria-pressed', String(audible));
+    soundButton.setAttribute('aria-label', audible ? page.soundOff : page.soundOn);
+    soundButton.title = soundButton.getAttribute('aria-label');
+  }
+  syncSound();
+}
+
 async function start() {
   const assets = unpack();
+  soundtracks = (page.sounds ?? []).map(({ asset, duration }) => {
+    const audio = new Audio(URL.createObjectURL(assets[asset]));
+    audio.preload = 'auto';
+    return { audio, duration };
+  });
   for (const [id, index] of page.files) files.set(id, URL.createObjectURL(assets[index]));
   const embeddedMasks = new Map(page.masks.map(([id, mask]) => [id, { ...mask, blocks: mask.blocks.map(i => assets[i]) }]));
   useEmbeddedFonts(page.fonts);
-  const items = Object.entries(page.tracks).map(([id, composition]) => ({
+  // A layout may leave a track out: the page with the media alone has no place for the others.
+  const items = Object.entries(page.tracks).filter(([id]) => get(id)).map(([id, composition]) => ({
     id, timeline: restore(composition), caption: id === 'media' ? null : composition.layers[0],
+    animation: get(id).classList.contains('three-canvas'),
   }));
   const backgrounds = [page.background, ...items.flatMap(item => timelineBackgrounds(item.timeline))].flatMap(backgroundLayers);
   const sources = backgroundImageSources(backgrounds);
@@ -107,14 +161,19 @@ async function start() {
     loadCaptionFonts(items.flatMap(item => timelineCaptions(item.timeline))),
     ...backgroundPatternLoads(backgrounds),
   ]);
-  if (page.background) {
+  if (page.background && get('background')) {
     const paint = makeScene(get('background'), null, page.background, images, 12, { transparent: true });
     if (backgroundLayers(page.background).some(movingBackground)) painters.push({ paint });
     else paint(0);
   }
   const responsiveSurfaces = [];
-  for (const { id, timeline, caption } of items) {
+  for (const { id, timeline, caption, animation } of items) {
     const surface = get(id);
+    if (animation) {
+      responsiveSurfaces.push(surface);
+      painters.push({ paint: drawResponsiveAnimation(surface, timeline, images, embeddedMasks), duration: timeline.duration });
+      continue;
+    }
     if (isSpatialText(caption?.kind)) {
       const anchor = document.querySelector('[data-text-anchor="' + id + '"]');
       const paint = drawResponsiveTitle(surface, anchor, await makeSpatialTextView(caption.kind, caption.data));
@@ -165,6 +224,7 @@ async function start() {
       }
       redraw = true;
     }
+    syncSound();
     if (redraw) await draw();
     pending = false;
     schedule();
@@ -182,12 +242,18 @@ async function start() {
       paused = !paused;
       last = null;
       syncButton();
+      syncSound();
       schedule();
     };
   }
+  if (soundtracks.length) {
+    if (soundButton) soundButton.onclick = toggleSound;
+    // The page with the media alone has no button: a click on it turns the sound on and off.
+    else if (document.body.classList.contains('solo')) document.addEventListener('click', toggleSound);
+  }
   const resize = new ResizeObserver(() => { resized = true; schedule(); });
   responsiveSurfaces.forEach(element => resize.observe(element));
-  document.addEventListener('visibilitychange', () => { last = null; schedule(); });
+  document.addEventListener('visibilitychange', () => { last = null; syncSound(); schedule(); });
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     paused = true;

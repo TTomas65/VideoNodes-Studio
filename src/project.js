@@ -1,6 +1,8 @@
 import { defaultBackground, hexColor, range, readBackground, usableBackground } from './background';
 import { defaultLayerEffect, layerEffectInput, readLayerEffect } from './layer-effect-settings';
 import { defaultManim, manimDuration, manimScene, readManim } from './manim-settings';
+import { defaultThree, readThree, threeDuration, threeScene } from './three-settings';
+import { defaultSfx, readSfx, sfxSettings } from './sfx-settings';
 import { audioVisualInput, defaultAudioVisual, readAudioVisual } from './audio-visual-settings';
 import { readAudioSettings } from './audio';
 import { readAudioEdits } from './audio-timeline';
@@ -37,14 +39,16 @@ export const qualities = [
   { crf: 20, label: 'Kiegyensúlyozott' },
   { crf: 15, label: 'Stúdió minőség' },
 ];
-export const cardWidths = { text: 296, text3d: 320, ribbonText: 320, background: 294, aiImage: 294, texture: 310, layerEditor: 404, layerEffect: 316, audioVisual: 300, manim: 316, mediaMotion: 404, html: 338, transition: 280, audio: 280, render: 404, video: 572 };
-export const minCardWidths = { text: 246, text3d: 246, ribbonText: 246, background: 246, aiImage: 246, texture: 246, layerEditor: 280, layerEffect: 246, audioVisual: 246, manim: 246, mediaMotion: 300, html: 260, transition: 246, audio: 246, render: 246, video: 264 };
+export const cardWidths = { text: 296, text3d: 320, ribbonText: 320, background: 294, aiImage: 294, texture: 310, layerEditor: 404, layerEffect: 316, audioVisual: 300, manim: 316, threejs: 316, sfx: 316, mediaMotion: 404, html: 338, transition: 280, audio: 280, render: 404, video: 572 };
+export const minCardWidths = { text: 246, text3d: 246, ribbonText: 246, background: 246, aiImage: 246, texture: 246, layerEditor: 280, layerEffect: 246, audioVisual: 246, manim: 246, threejs: 246, sfx: 246, mediaMotion: 300, html: 260, transition: 246, audio: 246, render: 246, video: 264 };
 export const maxCardWidth = 920;
 export const cardMaxWidth = (type) => type === 'video' ? Infinity : maxCardWidth;
 
-export const label = { text: 'Szöveg', text3d: '3D szövegek', ribbonText: '3D szalagszöveg', background: 'Háttér', aiImage: 'AI-Képgenerálás', texture: 'Textúragenerátor', layerEditor: 'Videószerkesztő', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', manim: 'AI ManimGX', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó', html: 'HTML mentés' };
-export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion' || type === 'layerEffect' || type === 'audioVisual' || type === 'manim';
+export const label = { text: 'Szöveg', text3d: '3D szövegek', ribbonText: '3D szalagszöveg', background: 'Háttér', aiImage: 'AI-Képgenerálás', texture: 'Textúragenerátor', layerEditor: 'Videószerkesztő', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', manim: 'AI ManimGX', threejs: 'AI Three.js', sfx: 'Hangeffektek', mediaMotion: 'Képek és videók mozgatása', transition: 'Átmenet', audio: 'Hang', render: 'FFmpeg render', video: 'Videólejátszó', html: 'HTML mentés' };
+export const isCompositionCard = (type) => type === 'layerEditor' || type === 'mediaMotion' || type === 'layerEffect' || type === 'audioVisual' || type === 'manim' || type === 'threejs';
 export const isText3DCard = (type) => type === 'text3d' || type === 'ribbonText';
+/** The cards whose output is sound. */
+export const isSoundSource = (type) => type === 'audio' || type === 'sfx';
 export const edgeType = 'signal';
 export const storageKey = 'present-fflow-v1';
 export const backgroundPort = 'background';
@@ -83,6 +87,8 @@ export const defaults = {
   layerEffect: defaultLayerEffect,
   audioVisual: defaultAudioVisual,
   manim: defaultManim,
+  threejs: defaultThree,
+  sfx: defaultSfx,
   mediaMotion: defaultMediaMotion,
   html: defaultHtml,
   audio: { file: null, duration: 0 },
@@ -203,19 +209,22 @@ export function canConnect({ source, target, targetHandle = null }, nodes, edges
   if (targetHandle === textureImagePort) return from.type === 'aiImage' && to.type === 'texture';
   if (from.type === 'texture') return to.type === 'text3d' &&
     text3DTextureInputs(to.data).some((_, index) => text3DMaterialPort(index) === targetHandle);
-  const kind = isText3DCard(from.type) ? 'text3d' : from.type;
-  if (to.type === 'audioVisual') return targetHandle === audioVisualInput && from.type === 'audio';
+  const kind = isText3DCard(from.type) ? 'text3d' : from.type === 'sfx' ? 'audio' : from.type;
+  if (to.type === 'audioVisual') return targetHandle === audioVisualInput && kind === 'audio';
   // A vizualizáló kimenete csak bekötött hang mellett csatlakoztatható.
   if (from.type === 'audioVisual' && requireAudio && !upstream(from.id, nodes, edges, audioVisualInput)) return false;
   if (to.type === 'layerEffect') return targetHandle === layerEffectInput &&
-    ['background', 'aiImage', 'text', 'text3d', 'layerEditor', 'mediaMotion', 'manim'].includes(kind) && !loopsThrough(source, target, edges);
+    ['background', 'aiImage', 'text', 'text3d', 'layerEditor', 'mediaMotion', 'manim', 'threejs'].includes(kind) && !loopsThrough(source, target, edges);
   if (to.type === 'html') return htmlPorts.some(port => port.id === targetHandle && port.types.includes(kind));
-  if (to.type === 'manim') {
+  // The AI Three.js card has inputs for sound as well, and the sound effects card has only those.
+  if (to.type === 'threejs' && kind === 'audio') return includesPort(targetHandle, 'audio', to.data.soundPorts ?? 1);
+  if (to.type === 'sfx') return kind === 'audio' && includesPort(targetHandle, 'audio', to.data.soundPorts ?? 1) && !loopsThrough(source, target, edges);
+  if (to.type === 'manim' || to.type === 'threejs') {
     return (from.type === 'background' || from.type === 'aiImage') && includesPort(targetHandle, 'layer', to.data.ports);
   }
   if (to.type === 'layerEditor') {
     if (kind === 'layerEffect') return includesPort(targetHandle, 'layer', to.data.ports) && !loopsThrough(source, target, edges);
-    return ['background', 'aiImage', 'text', 'text3d', 'audio', 'transition', 'mediaMotion', 'audioVisual', 'manim'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
+    return ['background', 'aiImage', 'text', 'text3d', 'audio', 'transition', 'mediaMotion', 'audioVisual', 'manim', 'threejs'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
   }
   if (to.type === 'mediaMotion') {
     return ['background', 'aiImage', 'text', 'text3d'].includes(kind) && includesPort(targetHandle, 'layer', to.data.ports);
@@ -234,7 +243,7 @@ export function canConnect({ source, target, targetHandle = null }, nodes, edges
   if (to.type !== 'render') return false;
   if (['text', 'text3d'].includes(kind) || isCompositionCard(kind)) return includesPort(targetHandle, 'scene', to.data.sceneDurations.length);
   if (from.type === 'transition') return includesPort(targetHandle, 'transition', to.data.sceneDurations.length - 1);
-  return from.type === 'audio' && includesPort(targetHandle, 'audio', to.data.audioSlots.length);
+  return kind === 'audio' && includesPort(targetHandle, 'audio', to.data.audioSlots.length);
 }
 
 export const upstream = (target, nodes, edges, handle = null) => nodes.find((node) => node.id === edges.find((edge) => edge.target === target && (edge.targetHandle ?? null) === handle)?.source);
@@ -288,19 +297,34 @@ const linkedTextSettings = new WeakMap();
 const linkedVisualSettings = new WeakMap();
 const silentAudio = {};
 const manimSources = new WeakMap();
-/** The background cards wired into an AI ManimGX card. */
+// What a wired sound card gives: the file and length of an Audio card, or the mix of a sound effects card.
+const soundData = (source, nodes, edges) => source.type === 'sfx' ? sourceSettings(source, nodes, edges) : source.data;
+
+/** The cards wired into an AI ManimGX or AI Three.js card: backgrounds, and for Three.js sounds too.
+ * A sound effects card takes sounds only. */
 export function manimInputs(node, nodes, edges) {
-  return Array.from({ length: node.data.ports ?? 1 }, (_, index) => {
+  const pictures = node.type === 'sfx' ? [] : Array.from({ length: node.data.ports ?? 1 }, (_, index) => {
     const port = layerPort(index);
     const source = upstream(node.id, nodes, edges, port);
     return source && { port, sourceId: source.id, name: `${t(label[source.type])} ${index + 1}`,
       background: backgroundFromSource(source, nodes, edges) };
   }).filter(Boolean);
+  if (node.type !== 'threejs' && node.type !== 'sfx') return pictures;
+  const sounds = Array.from({ length: node.data.soundPorts ?? 1 }, (_, index) => {
+    const port = audioPort(index).id;
+    const source = upstream(node.id, nodes, edges, port);
+    const data = source && soundData(source, nodes, edges);
+    // A card without a sound yet has nothing to play.
+    return data?.file && { port, sourceId: source.id, name: `${t(label[source.type])} ${index + 1}`,
+      file: data.file, duration: data.duration };
+  }).filter(Boolean);
+  return sounds.length ? [...pictures, ...sounds] : pictures;
 }
 
 export function sourceSettings(node, nodes, edges) {
   if (node.type === 'audioVisual') {
-    const audio = upstream(node.id, nodes, edges, audioVisualInput)?.data ?? silentAudio;
+    const source = upstream(node.id, nodes, edges, audioVisualInput);
+    const audio = (source && soundData(source, nodes, edges)) ?? silentAudio;
     if (!linkedVisualSettings.has(node.data)) linkedVisualSettings.set(node.data, new WeakMap());
     const variants = linkedVisualSettings.get(node.data);
     if (!variants.has(audio)) {
@@ -308,15 +332,17 @@ export function sourceSettings(node, nodes, edges) {
     }
     return variants.get(audio);
   }
-  if (node.type === 'manim') {
+  if (node.type === 'manim' || node.type === 'threejs' || node.type === 'sfx') {
     const inputs = manimInputs(node, nodes, edges);
     const prior = manimSources.get(node.data);
     if (prior?.inputs.length === inputs.length && inputs.every((input, index) => {
       const old = prior.inputs[index];
-      return old.port === input.port && old.sourceId === input.sourceId && old.name === input.name && old.background === input.background;
+      return old.port === input.port && old.sourceId === input.sourceId && old.name === input.name && old.background === input.background
+        && old.file === input.file && old.duration === input.duration;
     })) return prior.settings;
-    const scene = manimScene(node.data, inputs);
-    const settings = { ...scene, duration: manimDuration(scene) };
+    const scene = node.type === 'sfx' ? null : (node.type === 'manim' ? manimScene : threeScene)(node.data, inputs);
+    const settings = scene ? { ...scene, duration: (node.type === 'manim' ? manimDuration : threeDuration)(scene) }
+      : sfxSettings(node.data, inputs);
     manimSources.set(node.data, { inputs, settings });
     return settings;
   }
@@ -339,10 +365,10 @@ export function layerConnections(id, nodes, edges) {
     const port = layerPort(index);
     const source = upstream(id, nodes, edges, port);
     if (!source) return null;
-    const kind = source.type === 'aiImage' ? 'background' : source.type;
+    const kind = source.type === 'aiImage' ? 'background' : source.type === 'sfx' ? 'audio' : source.type;
     const backdrop = kind === 'text' || isText3DCard(kind) ? upstream(source.id, nodes, edges, backgroundPort) : source;
     // A vizualizáló a videószerkesztőben saját, hanggal együtt vágható klip, nem beágyazott kompozíció.
-    const composition = isCompositionCard(source.type) && !['audioVisual', 'manim'].includes(source.type) ? editorComposition(source, nodes, edges) : undefined;
+    const composition = isCompositionCard(source.type) && !['audioVisual', 'manim', 'threejs'].includes(source.type) ? editorComposition(source, nodes, edges) : undefined;
     const adjustment = editor.type === 'layerEditor' && kind === 'layerEffect' && !composition.effectSourceId;
     return { port, id: source.id, kind,
       data: sourceSettings(source, nodes, edges), background: backgroundFromSource(backdrop, nodes, edges), backgroundId: backdrop?.id,
@@ -373,7 +399,7 @@ export function effectSourceComposition(id, nodes, edges) {
 }
 
 export function editorComposition(node, nodes, edges) {
-  if (node.type === 'audioVisual' || node.type === 'manim') {
+  if (node.type === 'audioVisual' || node.type === 'manim' || node.type === 'threejs') {
     const data = sourceSettings(node, nodes, edges);
     return makeLayerComposition(data, [{ port: layerPort(0), id: node.id, kind: node.type, data }]);
   }
@@ -419,7 +445,7 @@ export function renderSources(target, nodes, edges) {
     }),
     audio: renderer.data.audioSlots.flatMap((_, index) => {
       const source = sourceAt(audioPort(index).id);
-      return source?.type === 'audio' ? [{ port: index, sourceId: source.id, data: source.data }] : [];
+      return isSoundSource(source?.type) ? [{ port: index, sourceId: source.id, data: soundData(source, nodes, edges) }] : [];
     }),
   };
 }
@@ -484,7 +510,11 @@ export function editorSignalEdges(editorId, composition, edges) {
       if (clip.port) include(id, clip.port);
       if (clip.composition) collect(clip.sourceId, clip.composition);
       if (clip.kind === 'audioVisual') include(clip.sourceId, audioVisualInput);
-      if (clip.kind === 'manim') for (const block of clip.data.blocks) {
+      // The sound clips of an AI Three.js card, and of a sound effects card, may come through cables.
+      if (clip.kind === 'threejs' || clip.kind === 'audio') for (const sound of clip.data?.sounds ?? []) {
+        if (sound.port && !sound.hidden) include(clip.sourceId, sound.port);
+      }
+      if (clip.kind === 'manim' || clip.kind === 'threejs') for (const block of clip.data.blocks) {
         if (block.port) backgroundSignalEdges(include(clip.sourceId, block.port), block.background, include);
       }
       if (clip.kind === 'text3d') clip.data?.linkedTextures?.forEach((material, index) => {
@@ -578,6 +608,8 @@ export function readProject(value) {
     if (item.type === 'audioVisual') node.data = readAudioVisual(data);
     if (item.type === 'mediaMotion') node.data = readMediaMotion(data);
     if (item.type === 'manim') node.data = readManim(data);
+    if (item.type === 'threejs') node.data = readThree(data);
+    if (item.type === 'sfx') node.data = readSfx(data);
     if (item.type === 'text3d') node.data = readText3D(data);
     if (item.type === 'ribbonText') node.data = readRibbonText(data);
     if (item.type === 'audio') node.data = readAudioSettings(data);

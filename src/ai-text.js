@@ -54,17 +54,23 @@ const readUsage = (usage) => usage ? {
   cost: typeof usage.cost === 'number' ? usage.cost : null,
 } : null;
 
-export async function requestOpenRouterText({ token, model, system, prompt, images = [], signal, onProgress }) {
-  const content = images.length
-    ? [{ type: 'text', text: prompt }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))] : prompt;
+export async function requestOpenRouterText({ token, model, system, prompt, images = [], videos = [], signal, onProgress }) {
+  const send = (clips) => {
+    const content = images.length || clips.length ? [{ type: 'text', text: prompt },
+      ...images.map((url) => ({ type: 'image_url', image_url: { url } })),
+      ...clips.map((url) => ({ type: 'video_url', video_url: { url } }))] : prompt;
+    return fetchAi('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, stream: true, usage: { include: true },
+        messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
+    });
+  };
   onProgress({ stage: 'connect' });
-  const response = await fetchAi('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    signal,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, stream: true, usage: { include: true },
-      messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
-  });
+  let response = await send(videos);
+  // Not every provider of a video model takes an uploaded file: then its frames alone are sent.
+  if (videos.length && [400, 404, 413, 415, 422].includes(response.status)) response = await send([]);
   if (!response.ok) throw localizedError('Az OpenRouter nem tudta teljesíteni a kérést ({0}).', response.status);
   onProgress({ stage: 'wait' });
   let answer;

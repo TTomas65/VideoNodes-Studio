@@ -1,17 +1,24 @@
 // The "sources and attachments" row of the AI cards, and the window that collects web pages and files.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, FileUp, Globe, LoaderCircle, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import { FileText, FileUp, Film, Globe, LoaderCircle, Paperclip, Plus, Trash2, X } from 'lucide-react';
 import { getActiveAiConnection, getAiConnectionRevision, isCliProvider, subscribeAiConnection } from './ai-connections';
 import { addFiles, addFoundImage, addPage, updateSources, useSources } from './ai-sources';
+import { nativeVideoType } from './ai-video';
 import { formatNumber, t } from './i18n';
 import { localOnly, useLocalServer } from './local-server';
 import './ai-sources.css';
 
 const problemText = (issue) => issue.uiMessage ? t(issue.uiMessage) : issue.message;
 
+// How the selected model gets to see a video.
+const videoUse = (connection, item) => connection?.provider === 'openrouter' && connection.input?.includes('video')
+  && nativeVideoType(item.name, item.blob.size) ? t('a modell magát a videót is megkapja') : t('a modell képkockákat kap belőle');
+
 function SourcesDialog({ cardId, imageActions, attachImages, onClose }) {
   const store = useSources(cardId);
+  useSyncExternalStore(subscribeAiConnection, getAiConnectionRevision);
+  const connection = getActiveAiConnection();
   const local = useLocalServer();
   const dialog = useRef(null);
   const [address, setAddress] = useState('');
@@ -59,7 +66,8 @@ function SourcesDialog({ cardId, imageActions, attachImages, onClose }) {
           <Plus size={14} /> {t('Beolvasás')}
         </button>
         <label className="button ai-sources-file"><FileUp size={14} /> {t('Fájl a gépemről')}
-          <input type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.tsv,.json,.py,.tex,.srt,.xml,.html,.htm"
+          <input type="file" multiple accept={`image/*,.pdf,.txt,.md,.csv,.tsv,.json,.py,.tex,.srt,.xml,.html,.htm${attachImages
+            ? ',video/*,.mp4,.m4v,.webm,.mov,.mpeg,.mpg,.mkv,.ogv' : ''}`}
             onChange={(event) => { if (event.target.files.length) files(event.target.files); event.target.value = ''; }} />
         </label>
       </form>
@@ -69,7 +77,8 @@ function SourcesDialog({ cardId, imageActions, attachImages, onClose }) {
       {note && <p className="ai-notice success" role="status">{note}</p>}
 
       {!store.items.length && !store.found.length && <p className="library-note">
-        {t('Olvass be egy weboldalt, vagy adj hozzá képet, PDF-et, szöveges fájlt a gépedről (ide is húzhatod). A kijelölt anyagok a következő AI-kéréssel együtt mennek el.')}
+        {t(attachImages ? 'Olvass be egy weboldalt, vagy adj hozzá képet, videót, PDF-et, szöveges fájlt a gépedről (ide is húzhatod). A kijelölt anyagok a következő AI-kéréssel együtt mennek el.'
+          : 'Olvass be egy weboldalt, vagy adj hozzá képet, PDF-et, szöveges fájlt a gépedről (ide is húzhatod). A kijelölt anyagok a következő AI-kéréssel együtt mennek el.')}
       </p>}
       <ul className="ai-sources-list">
         {store.items.map((item) => {
@@ -77,10 +86,12 @@ function SourcesDialog({ cardId, imageActions, attachImages, onClose }) {
           return <li key={item.id}>
             {selectable ? <input type="checkbox" checked={item.selected} aria-label={t('Csatolás a kéréshez: {0}', item.name)}
               onChange={(event) => update(item.id, { selected: event.target.checked })} /> : <span />}
-            {item.kind === 'image' ? <img src={item.src} alt="" /> : <FileText size={24} aria-hidden="true" />}
+            {item.kind === 'image' ? <img src={item.src} alt="" /> : item.kind === 'video' ? <img src={item.poster} alt="" />
+              : <FileText size={24} aria-hidden="true" />}
             <div>
               <strong>{item.name}</strong>
               <small title={item.origin}>{item.origin}</small>
+              {item.kind === 'video' && <small><Film size={12} aria-hidden="true" /> {t('{0} mp', formatNumber(item.duration, { maximumFractionDigits: 1 }))} · {item.width}×{item.height} · {videoUse(connection, item)}</small>}
               {item.kind === 'text' && <details>
                 <summary>{t('{0} karakter', formatNumber(item.text.length))}{item.cut ? ` · ${t('a hosszú szöveg vége le lett vágva')}` : ''}</summary>
                 <pre>{item.text.slice(0, 6000)}</pre>

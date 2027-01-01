@@ -35,16 +35,16 @@ export function mergeManimBlocks(data, { blocks, remove }) {
 }
 
 // Counts the calls, time, tokens and price of one request, over its repair rounds.
-function meter(report) {
+export function meter(report) {
   const started = performance.now();
   const stats = { calls: 0, aiMs: 0, checkMs: 0, input: null, output: null, reasoning: null, cached: null, cost: null, listCost: null, limits: null, plan: null, model: '', service: '' };
   const add = (key, value) => { if (Number.isFinite(value)) stats[key] = (stats[key] ?? 0) + value; };
   return {
-    async ask(system, prompt, signal, { images, web } = {}) {
+    async ask(system, prompt, signal, { images, videos, web } = {}) {
       const from = performance.now();
       stats.calls++;
       report({ call: stats.calls, chars: 0, thinking: 0, status: undefined });
-      const answer = await generateAiText({ system, prompt, images, web, signal, onProgress: report });
+      const answer = await generateAiText({ system, prompt, images, videos, web, signal, onProgress: report });
       stats.aiMs += performance.now() - from;
       stats.model = answer.model;
       stats.service = answer.provider ? `${answer.service} (${answer.provider})` : answer.service;
@@ -65,6 +65,11 @@ function meter(report) {
       }
       stats.checkMs += performance.now() - from;
       return found;
+    },
+    // Checks of another card count towards the same figure.
+    async timed(work) {
+      const from = performance.now();
+      try { return await work(); } finally { stats.checkMs += performance.now() - from; }
     },
     stats: () => ({ ...stats, totalMs: performance.now() - started }),
   };

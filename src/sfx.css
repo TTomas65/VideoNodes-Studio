@@ -1,0 +1,41 @@
+/* The sound effects card: what manim.css and three.css do not cover. */
+.sfx-dialog .manim-stage { place-items: stretch; }
+.sfx-mix { position: relative; align-self: center; height: 100%; max-height: 260px; min-height: 60px; border: 1px solid #ffffff1f; border-radius: 8px; background: #14161c; cursor: pointer; overflow: hidden; }
+.sfx-mix canvas { display: block; width: 100%; height: 100%; box-shadow: none; background: none; }
+.sfx-mix-head { position: absolute; top: 0; bottom: 0; width: 1px; background: #ff6b6b; pointer-events: none; }
+.sfx-mix p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; text-align: center; font-size: 13px; color: var(--muted); }
+.sfx-seek { flex: 1; min-width: 0; }
+.sfx-search { width: 100%; min-height: 31px; padding: 5px 9px; border: 1px solid #ffffff1b; border-radius: 7px; background: #17191f; color: #e7eaf1; font: inherit; font-size: 12px; }
+.sfx-group { display: flex; flex-direction: column; }
+.sfx-group > summary { padding: 5px 0; font-size: 12px; color: var(--secondary); cursor: pointer; }
+.sfx-group > summary small { color: var(--muted); }
+.sfx-group > .manim-entry-line { margin-bottom: 5px; }
+.manim-entry.sfx-generate { border-color: #b58c45; background: #4a3a1c; }
+.sfx-dialog .manim-timeline { max-height: 340px; }
+.sfx-thumb i[data-input="true"] { background: #6fc2ae; }
+
+/* The generator opens over the editor. */
+.backup-dialog.sfx-generator { width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.sfx-generator[open] { display: flex; flex-direction: column; gap: 10px; }
+.sfx-generator-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; padding: 0 16px; }
+.sfx-generator-body > aside { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.sfx-generator-body > aside > * { flex: none; }
+.sfx-generator-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.sfx-generator-kinds > .button { min-height: 32px; padding: 4px 6px; font-size: 12px; justify-content: center; gap: 4px; }
+.sfx-generator-kinds > .button[aria-pressed="true"] { border-color: #e8c27a; background: #4a3a1c; }
+.sfx-generator-main { display: flex; flex-direction: column; gap: 8px; overflow: auto; padding-right: 4px; }
+.sfx-generator-main > * { flex: none; }
+.sfx-generator-main .manim-row { align-items: end; }
+.sfx-generator-main .manim-row > .background-slider { flex: 1; min-width: 160px; }
+.sfx-generator-wave { width: 100%; height: 110px; border: 1px solid #ffffff1f; border-radius: 8px; background: #14161c; }
+.sfx-generator-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 14px; margin-top: 6px; align-items: end; }
+.sfx-generator select, .sfx-generator input:not([type]) { width: 100%; min-width: 0; min-height: 31px; padding: 5px 7px; border: 1px solid #ffffff1b; border-radius: 5px; background: #17191f; color: #e7eaf1; font: inherit; }
+.sfx-generator footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 16px 14px; }
+.sfx-generator footer > [role="status"] { margin-right: auto; font-size: 12px; color: var(--muted); }
+@media (max-width: 640px) {
+  .sfx-generator-body { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+}
+
+/* The card on the canvas. */
+[data-kind="sfx"] { --layer-color: #e8c27a; --layer-clip: #6b5326; }
+.node-icon.sfx { background: linear-gradient(135deg, #fff4dc, #f0c36d 48%, #d9775a 82%, #ffd9a8); }

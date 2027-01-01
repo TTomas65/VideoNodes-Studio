@@ -46,6 +46,10 @@
 .manim-clear { position: relative; flex: none; }
 .manim-clear > .button { white-space: nowrap; }
 .manim-clear .card-menu { position: absolute; top: calc(100% + 4px); right: 0; left: auto; z-index: 20; width: max-content; }
+.clip-buttons { display: flex; gap: 2px; }
+.card-menu.clip-menu { margin: 0; inset: auto; overflow: visible; }
+.clip-menu button > span { flex: 1; }
+.clip-menu kbd { font: inherit; font-size: 11px; color: var(--muted); }
 .manim-entry-line { display: flex; align-items: center; gap: 4px; }
 .manim-entry-line > .manim-entry { flex: 1; min-width: 0; }
 .manim-entry-line > .icon-button { flex: none; }
@@ -130,6 +134,7 @@
 .manim-thumb { position: relative; height: 74px; border-radius: 6px; background: #171b23; overflow: hidden; }
 .manim-thumb i { position: absolute; height: 9px; border-radius: 3px; background: #6f8fcc; }
 .manim-thumb i[data-input="true"] { background: #4f9b8a; }
+.manim-thumb i[data-sound] { background: #c79a4a; }
 .manim-thumb span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
 [data-kind="manim"] { --layer-color: #cbbcff; --layer-clip: #463b70; }
 .node-icon.manim { background: linear-gradient(135deg, #f1ecff, #b9a8f0 52%, #7b78c4 76%, #a9d8ee); }

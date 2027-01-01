@@ -130,7 +130,7 @@ export function useTimelineAudio(clips, time, playing, measure = false) {
         if (changed || seek) lane.gain.gain.setValueAtTime(level, now);
         else lane.gain.gain.setTargetAtTime(level, now, .005);
       } else {
-        media.volume = level;
+        media.volume = Math.min(1, level);
       }
       if (!running) { media.pause(); continue; }
       if (seek && lane.failed) { lane.failed = false; setError(''); }

@@ -12,6 +12,8 @@ const stages = {
   draw: 'A kép készül…',
   web: 'A modell az interneten olvas…',
   check: 'Az elkészült kód futtatásos ellenőrzése…',
+  sound: 'A hangmodell dolgozik…',
+  review: 'A modell átnézi az elkészült képkockákat…',
 };
 
 /** State of the running request: `begin` starts it, `progress` updates it, `end` clears it. */
@@ -49,6 +51,7 @@ export function AiProgress({ run }) {
       {run.thinking > 0 && <li>{t('Gondolkodás: {0} karakter', count(run.thinking))}</li>}
       {run.chars > 0 && <li>{t('Beérkezett válasz: {0} karakter', count(run.chars))}</li>}
       {run.stage === 'check' && <li>{t('{0}/{1}. blokk: {2}', run.checked, run.total, run.block || '–')}</li>}
+      {run.stage === 'sound' && <li>{t('{0}/{1}. hang: {2}', run.checked, run.total, run.block || '–')}</li>}
       {run.status && <li>{t('T3 Code feladatállapot: {0}', run.status)}</li>}
       <li>{t('Eltelt idő: {0}', elapsed(now - run.started))}</li>
     </ul>

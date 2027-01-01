@@ -29,8 +29,8 @@ import './video-editor.css';
 import './layer-editor.css';
 import './audio-visual.css';
 
-const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images, layerEffect: Layers3, audioVisual: AudioLines, manim: Sigma };
-const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', manim: 'AI ManimGX' };
+const icons = { background: Image, image: Image, video: Film, audio: Music2, text: Type, text3d: Box, ribbonText: Box, transition: Shuffle, mediaMotion: Images, layerEffect: Layers3, audioVisual: AudioLines, manim: Sigma, threejs: Box };
+const kinds = { background: 'Háttér', image: 'Kép', video: 'Videó', audio: 'Hang', text: 'Szöveg', text3d: '3D szöveg', ribbonText: '3D szalagszöveg', transition: 'Átmenet', mediaMotion: 'Kompozíció', layerEffect: 'Rétegeffekt', audioVisual: 'Hangvizualizáló', manim: 'AI ManimGX', threejs: 'AI Three.js' };
 const labelWidth = 178;
 const initialScale = 100;
 const fps = compositionFps;
@@ -218,7 +218,7 @@ function LayerTimeline({ layout, layers, time, duration, px, extent, viewStart, 
           const disabled = track.every(clip => clip.disabled);
           const embeddedSound = track.some(hasMutableSound);
           const muted = track.every(clip => !hasMutableSound(clip) || videoSoundMuted(clip));
-          const soundLabel = first.kind === 'audioVisual' ? ['{0} hang bekapcsolása', '{0} hang némítása'] : ['{0} videóhang bekapcsolása', '{0} videóhang némítása'];
+          const soundLabel = first.kind === 'audioVisual' || first.kind === 'threejs' ? ['{0} hang bekapcsolása', '{0} hang némítása'] : ['{0} videóhang bekapcsolása', '{0} videóhang némítása'];
           return <div className="layer-track" key={id} data-kind={first.kind} data-masked={Boolean(first.mask)} data-destination={index === destinationRow}
             data-disabled={disabled}>
             <div className="layer-track-label" title={clipName(first)}>

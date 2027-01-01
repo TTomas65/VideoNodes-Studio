@@ -143,7 +143,8 @@ export async function generateAiImages({ prompt, aspectRatio, format, references
   return requestOpenRouterImages({ token, model, output, prompt, aspectRatio, format, references, context, signal });
 }
 
-export async function generateAiText({ system, prompt, images = [], web = false, signal, onProgress = () => {} }) {
+/** `videos` are files (data URLs) for a model that takes video; `images` already hold their frames. */
+export async function generateAiText({ system, prompt, images = [], videos = [], web = false, signal, onProgress = () => {} }) {
   if (preference && isCliProvider(preference.provider) && !getActiveAiConnection()) {
     onProgress({ stage: 'connect' });
     await connectCli(preference.provider);
@@ -158,7 +159,7 @@ export async function generateAiText({ system, prompt, images = [], web = false,
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const { provider, instance, model, modelName, effort } = active;
   if (images.length && !active.input?.includes('image')) {
-    throw localizedError('A kiválasztott modell nem fogad képeket. Válassz másik modellt, vagy vedd ki a képeket a Forrásoknál.');
+    throw localizedError('A kiválasztott modell nem fogad képeket. Válassz másik modellt, vagy vedd ki a képeket és videókat a Forrásoknál.');
   }
   try {
     if (isCliProvider(provider)) {
@@ -170,12 +171,31 @@ export async function generateAiText({ system, prompt, images = [], web = false,
     const { requestOpenRouterText, requestT3Text } = await import('./ai-text');
     if (provider === 'openrouter') {
       const { token } = sessions.get('openrouter').credentials;
-      const answer = await requestOpenRouterText({ token, model, system, prompt, images, signal: requestSignal, onProgress });
+      const answer = await requestOpenRouterText({ token, model, system, prompt, images,
+        videos: active.input?.includes('video') ? videos : [], signal: requestSignal, onProgress });
       return { ...answer, model: modelName, service: aiProviders[provider] };
     }
     const answer = await requestT3Text({ credentials: sessions.get('t3').credentials, instance, model, system, prompt, images,
       signal: requestSignal, onProgress });
     return { ...answer, model: modelName, service: `T3 Code · ${aiProviders[provider]}` };
+  } catch (issue) {
+    if (timeout.aborted && !signal?.aborted) throw localizedError('Az AI túllépte a várakozási időt.');
+    throw issue;
+  }
+}
+
+/** Music or speech from an audio model, whichever service writes the scenes. Needs OpenRouter. */
+export async function generateAiAudio({ kind, model, voice, formats, text, signal }) {
+  if (!getAiSession('openrouter')) {
+    throw localizedError('A zene- és beszédmodellekhez csatlakozz az OpenRouterhez a Rendszerbeállításokban.');
+  }
+  const { token } = sessions.get('openrouter').credentials;
+  const timeout = AbortSignal.timeout(300000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const { requestOpenRouterMusic, requestOpenRouterSpeech } = await import('./ai-audio');
+  try {
+    return kind === 'speech' ? await requestOpenRouterSpeech({ token, model, voice, formats, text, signal: requestSignal })
+      : await requestOpenRouterMusic({ token, model, prompt: text, signal: requestSignal });
   } catch (issue) {
     if (timeout.aborted && !signal?.aborted) throw localizedError('Az AI túllépte a várakozási időt.');
     throw issue;

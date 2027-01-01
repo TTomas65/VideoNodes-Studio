@@ -1,6 +1,6 @@
 # VideoNodes Studio
 
-**Version: 0.51 Beta**
+**Version: 0.52 Beta**
 
 ![VideoNodes Studio cover image](ikons/3D_VideoNodle_Studio.jpg)
 
@@ -13,6 +13,18 @@ VideoNodes Studio is a node-based creative environment for building dynamic vide
 ![The English VideoNodes Studio workspace showing the Start_Animation project and its connected cards](docs/screenshots/workspace.jpg)
 
 ## Version history
+
+### 0.52 Beta — 2027-01-01
+
+Two new cards, and copy and paste on the timelines.
+
+- Added the [AI Three.js card](#ai-threejs): animated 3D scenes, adverts, and presentation videos with reflective metal, glass, and glow, on a layered block timeline. Build them from 17 ready-made blocks, write JavaScript, or ask an AI model.
+- **Position points** move, resize, turn, and fade a block smoothly between the moments you set.
+- Added the [Sound effects card](#sound-effects): sound tracks with 58 ready-made sounds, a sound generator that works without AI, your own audio files, and AI sound, music, and speech.
+- The AI Three.js card has sound tracks of its own and inputs for **Audio** and **Sound effects** cards, and its AI chat can add sound to a finished animation.
+- **Copy, paste, and duplicate** in the AI ManimGX, AI Three.js, and Sound effects editors, with `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D`, buttons, and the right-click menu. The former **Copy** button is now called **Duplicate**.
+- **Sources and attachments** also accept videos.
+- **HTML export** accepts the AI Three.js card in every input, plays its sound, and has a new **Media only** layout.
 
 ### 0.51 Beta — 2026-12-30
 
@@ -209,7 +221,7 @@ The masking toolbox uses SAM 2.1 to cut out an object from a still image or trac
 
 ## Audio visualizer
 
-Connect an **Audio** card with an uploaded file to the **Audio visualizer** card. Its output can be connected once the audio input is wired. Choose an effect by its icon in **Edit visualizer**:
+Connect an **Audio** card with an uploaded file, or a **Sound effects** card, to the **Audio visualizer** card. Its output can be connected once the audio input is wired. Choose an effect by its icon in **Edit visualizer**:
 
 | Effect | Looks |
 | --- | --- |
@@ -257,7 +269,7 @@ A block with settings opens a panel before you add it, and **Empty block** start
 ### Editing
 
 - Drag a layer on the preview to move it and use the scroll wheel to resize it. **Rotation** tilts it around the X, Y, or Z axis. **3D view** turns the camera of a 3D block.
-- Drag blocks to change their time and track. Draw a box from an empty spot, or `Ctrl`/`Shift`-click, to select several. Selected blocks move together, and can be copied, hidden, or deleted.
+- Drag blocks to change their time and track. Draw a box from an empty spot, or `Ctrl`/`Shift`-click, to select several. Selected blocks move together, and can be copied, pasted, duplicated, hidden, or deleted.
 - Use the bar below the timeline to scroll and zoom. `Ctrl` + wheel zooms and `Shift` + wheel scrolls.
 - **Content settings** of the selected block changes what it shows. For a block you wrote yourself, or got from AI, **Create controls from the code** builds these controls. **Restore the state before the changes** undoes what the controls did; code you edit and run by hand becomes the new starting point.
 - **Exit effect** and its length set how a block leaves the screen.
@@ -273,6 +285,59 @@ Save a timeline or a single block, and load it again with **Load saved settings*
 Connect **Background** or **AI Image Generation** cards to the inputs to place pictures on the card's tracks. Connect the output to the **Video Editor**, **Layer Effect**, **FFmpeg Render**, or the **Video player**. The card renders with a transparent background, so it can lie over other media.
 
 Limits of this version: standalone **HTML export** does not include AI ManimGX layers yet, and Manim's boolean shape operations (such as `Union` and `Difference`) are not available in the browser. Third-party licenses are listed in [public/licenses/manimgx.txt](public/licenses/manimgx.txt).
+
+## AI Three.js
+
+![The AI Three.js editor with its block library, a preview of a falling domino line with a caption, the AI chat, and a timeline of video and sound tracks](docs/screenshots/threejs_card.jpg)
+
+**AI Three.js** makes animated 3D scenes, adverts, product showcases, data visualisations, and presentation videos with [Three.js](https://threejs.org): reflections, glass, metal, and glow. It requires WebGL and a recent Chrome, Edge, or Firefox.
+
+Add the card and open **Edit animation**. As on the AI ManimGX card, every block on the timeline is an independent, transparent layer with its own code, start, length, position, size, opacity, and tilt, and the top track is drawn over the tracks below. A card holds up to 60 blocks on 12 tracks, and an animation can be up to 10 minutes long.
+
+### Block library
+
+| Group | What you can add |
+| --- | --- |
+| **Text** | 3D title, rhythmic words, name tag, bullet list |
+| **Product and advert** | Product on a podium, phone with screenshot, picture carousel, sale badge, logo coin |
+| **3D visuals** | Floating glass shapes, metal spheres, light ribbons, confetti |
+| **Data and process** | Bar chart, donut chart, counter, process steps |
+| **Sound effects** | The ready-made sounds of the [Sound effects card](#sound-effects) |
+
+Every block offers controls for its texts, colors, materials, and pictures. **Empty block** starts from your own code, and **Block extensions** adds a quote card, an opening gift box, orbiting rings, a neon grid horizon, and sparkles. Three example timelines are listed under **Load saved settings**.
+
+### Editing
+
+- Drag a layer on the preview to move it and scroll to resize it. **Rotation** tilts it, and **3D view** turns the camera.
+- **Position points:** save a point at the playhead, move the playhead, then move, resize, turn, or fade the object. The change is saved as a new point, and the program moves the object smoothly between the points. Points can be deleted one by one or all at once.
+- **Code editor** shows the JavaScript of a block with highlighting and error messages, and offers an AI fix.
+- **Lighting** presets set what metal and glass reflect, and **bloom** makes bright parts glow.
+- The timeline zooms and scrolls, selects several blocks, and supports undo, redo, copy, and paste.
+
+### AI chat
+
+Describe the scene or video you want. The model builds it from separate blocks, which you can keep editing, and later requests can change one block or the whole timeline. **Kind of video** steers it toward an advert, a product showcase, a presentation, a 3D showcase, a data visualisation, or a logo animation. The app runs the returned code to check it and asks the model to correct failures. The optional **Visual review** lets a model that sees pictures look at frames of the result, at the cost of one more request. Attach pictures, videos, PDF documents, or web pages under **Sources and attachments**. Review the result before you publish it.
+
+### Sound
+
+Sound tracks sit below the video tracks. Add sounds from the block library, or connect **Audio** and **Sound effects** cards to the sound inputs; **+** adds more of them. Ask the AI chat for sound effects, even under a finished animation. Effects are written as code, so any text model can make them. Music and speech need audio models from [OpenRouter](#ai-connections), which are paid.
+
+### Saving and output
+
+Save a timeline or a single block, including a sound block, and load it again. Connect the output to the **Video Editor**, **Layer Effect**, **FFmpeg Render**, the **Video player**, or **HTML export**. The card renders with a transparent background. Third-party notices are in [public/licenses/three-ai-skills.txt](public/licenses/three-ai-skills.txt).
+
+## Sound effects
+
+The **Sound effects** card builds a soundtrack on up to eight sound tracks. Open **Edit sounds**.
+
+- **58 ready-made sounds** in eight groups: transitions, hits and explosions, interface and alerts, chimes and magic, game, tech, nature, and music. Search them, listen to them, and click or drag them onto a track.
+- **Sound generator** makes new effects without AI. Pick a kind, such as coin, laser, explosion, or whoosh, and every click makes a new variant. Then tune waveform, pitch, envelope, modulation, noise, filter, echo, and reverb.
+- **Your own files:** upload audio up to about 12 MB, or connect **Audio** and **Sound effects** cards to the inputs.
+- **Editing:** move and trim blocks, loop recordings, set volume and fades, and change their controls or code later. Undo, redo, copy, paste, and duplicate work as on the other timelines.
+- **AI:** ask the chat for effects, moods, or tunes, and for music and speech when OpenRouter audio models are selected, or generate a recording directly from an audio model.
+- **Saving:** save a timeline or a single block, load it again, or download the mix as a WAV file.
+
+To the other cards it behaves like an **Audio** card whose file is the mix of its timeline: connect it to **FFmpeg Render**, the **Video Editor**, the **Audio visualizer**, **AI Three.js**, or another **Sound effects** card.
 
 ## Backgrounds
 
@@ -308,7 +373,7 @@ In **Edit videos**:
 
 - Double-click a scene thumbnail to start playback from that scene. Scrub the time ruler, zoom into the timeline, or scroll horizontally. Use the arrow beside any connected source to open its card editor.
 - Extend the end of a scene to keep its background on screen. Reposition a transition within its available span and align the following scene with the overlap.
-- Connect an **Audio** card and upload a file in **Edit audio**. Use the card’s player to listen and seek. Browser decoding support determines which file formats can be used.
+- Connect a **Sound effects** card, or an **Audio** card with a file uploaded in **Edit audio**. Use the card’s player to listen and seek. Browser decoding support determines which file formats can be used.
 - Select an audio clip on the timeline to split it at the playhead, remove a section, move a segment into a free part of the track, or apply fade-in and fade-out. Waveforms show the recorded signal, and the level meter follows playback.
 
 ## Rendering and playback
@@ -331,18 +396,18 @@ Add **HTML export** from the card library and connect the cards for your page. T
 
 | Input | Compatible sources and placement |
 | --- | --- |
-| **Brand** | A Text card supplies the brand name beside the logo. Its text takes precedence over the name entered in the editor. |
-| **Headline** | A Text, 3D Texts, or 3D Ribbon Text card supplies the main animated heading. |
-| **Subtitle** | A Text, 3D Texts, or 3D Ribbon Text card supplies a separate animated subtitle. |
-| **Featured media** | Connect Background, AI Image Generation, Image and video animation, Video Editor, Layer Effect, or Audio visualizer. The layout determines where the media appears. |
-| **Extra layer** | A Text, 3D Texts, or 3D Ribbon Text card animates over the entire width of the header, above the other content, using its own position and motion settings. |
-| **Background** | A Background or AI Image Generation card supplies the page background behind the featured media. |
+| **Brand** | A Text or AI Three.js card supplies the brand name beside the logo. Its text takes precedence over the name entered in the editor. |
+| **Headline** | A Text, 3D Texts, 3D Ribbon Text, or AI Three.js card supplies the main animated heading. |
+| **Subtitle** | A Text, 3D Texts, 3D Ribbon Text, or AI Three.js card supplies a separate animated subtitle. |
+| **Featured media** | Connect Background, AI Image Generation, Image and video animation, Video Editor, Layer Effect, Audio visualizer, or AI Three.js. The layout determines where the media appears. |
+| **Extra layer** | A Text, 3D Texts, 3D Ribbon Text, or AI Three.js card animates over the entire width of the header, above the other content, using its own position and motion settings. |
+| **Background** | A Background, AI Image Generation, or AI Three.js card supplies the page background behind the featured media. |
 
-Open **Edit** and choose **Cinema**, **Cinema 2**, **Cinema 3**, **Split screen**, **Editorial**, or **Gallery**. Cinema 2 keeps the featured media behind the whole page as you scroll. Cinema 3 keeps it within the header and gives the About section a selectable black or white background. Directly connected 3D headings and subtitles adapt to the browser's aspect ratio.
+Open **Edit** and choose **Cinema**, **Cinema 2**, **Cinema 3**, **Split screen**, **Editorial**, **Gallery**, or **Media only**. Media only shows the featured media alone in the whole window, without captions, logo, buttons, or the built-in background. A connected background stays behind it. Cinema 2 keeps the featured media behind the whole page as you scroll. Cinema 3 keeps it within the header and gives the About section a selectable black or white background. Directly connected 3D headings and subtitles adapt to the browser's aspect ratio.
 
 Use the desktop and mobile views to check the layout. You can upload a PNG logo, edit its link, set an accent color and background dimming, and add an optional call-to-action and About section. The built-in gradient serves as the background when no background card is connected. Turn it off with **Show built-in background**. Animation begins automatically, and the playback icon can pause, resume, or replay it. Use **Show playback icon** to control whether the icon appears.
 
-**Preview** opens the page in a separate browser window. **Save as HTML** downloads one self-contained file with the playback engine, styles, and embedded media. Open the file directly in a compatible browser, or upload it to a static web host. The exported media plays without audio. An audio visualizer keeps moving with the analyzed sound, and the audio file itself is not embedded. 3D text requires WebGL, and fonts installed locally may render differently on another device. Embedded video files include their original footage, including sections trimmed or masked in the project.
+**Preview** opens the page in a separate browser window. **Save as HTML** downloads one self-contained file with the playback engine, styles, and embedded media. Open the file directly in a compatible browser, or upload it to a static web host. The sound of AI Three.js cards is included and is turned on with the sound button, or by clicking anywhere in the Media only layout. Other exported media plays without audio. An audio visualizer keeps moving with the analyzed sound, and the audio file itself is not embedded. 3D text requires WebGL, and fonts installed locally may render differently on another device. Embedded video files include their original footage, including sections trimmed or masked in the project.
 
 ## Projects, presets, and storage
 
@@ -360,10 +425,10 @@ Under **System settings → Save and restore**, use **Choose folder** to grant a
 
 ### AI connections
 
-Open **System settings → Manage AI connections** and select a provider and default model. The connection serves the AI chat of [AI ManimGX](#ai-manimgx) and, with an image-capable provider, AI image generation.
+Open **System settings → Manage AI connections** and select a provider and default model. The connection serves the AI chats of [AI ManimGX](#ai-manimgx), [AI Three.js](#ai-threejs), and [Sound effects](#sound-effects) and, with an image-capable provider, AI image generation.
 
 - **Claude Code CLI** and **Codex CLI** use the command-line programs installed on your computer, with the account you are signed in to there (`claude auth login` or `codex login`). The settings window shows the command to run if a program is missing, signed out, or outdated. These connections work only when you run the app locally, not on the hosted site. Claude Code handles text tasks only; Codex handles text and images. Your provider's terms, limits, and charges apply.
-- **Sources and attachments** collects web pages, images, PDF documents, and text files to send with the next request. Web pages are read by the local app, from public addresses only. CLI models can also be allowed to search and read the web themselves. Collected sources are kept until you close the app.
+- **Sources and attachments** collects web pages, images, videos, PDF documents, and text files to send with the next request. Models that read pictures get still frames of a video, and models that take video get the file itself. Web pages are read by the local app, from public addresses only. CLI models can also be allowed to search and read the web themselves. Collected sources are kept until you close the app.
 
 With [OpenRouter](https://openrouter.ai/), enter your own API key and choose an image-capable model. With [T3 Code](https://github.com/pingdotgg/t3code), pair with a running T3 Code service and choose one of its configured providers. The connector lists Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, and fx. Availability depends on your T3 Code installation, account, and provider.
 
@@ -373,7 +438,7 @@ T3 Code generation needs an Editor or Full access pairing and a provider session
 
 ## Libraries and project status
 
-VideoNodes Studio uses [ManimGX](https://github.com/academa-labs/manimgx) on [Pyodide](https://pyodide.org/) for AI ManimGX, [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
+VideoNodes Studio uses [ManimGX](https://github.com/academa-labs/manimgx) on [Pyodide](https://pyodide.org/) for AI ManimGX, [Three.js](https://threejs.org) for AI Three.js, [React Flow](https://reactflow.dev/) for the canvas, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) for MP4 encoding, [LibAV.js](https://github.com/Yahweasel/libav.js) for WebM encoding, and [Vanta.js](https://www.vantajs.com/) for selected procedural backgrounds. [Gradient Lab](https://www.thesmallsquare.com/tools/gradient-lab) inspired several gradient patterns.
 
 Filament backgrounds use the bundled Fibril Motion 0.1.0 runtime. [Fibril Motion MIT license](vendor/fibril-motion/LICENSE)
 

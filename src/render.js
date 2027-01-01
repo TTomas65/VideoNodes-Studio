@@ -13,8 +13,8 @@ import { audioFadeCurves } from './audio-timeline';
 
 const ffmpeg = new FFmpeg();
 
-async function loadEngine() {
-  if (ffmpeg.loaded) return;
+async function loadEngine(engine = ffmpeg) {
+  if (engine.loaded) return;
   const base = new URL(`${import.meta.env.BASE_URL}ffmpeg/`, document.baseURI);
   const chunks = await Promise.all(['ffmpeg-core.1', 'ffmpeg-core.2'].map(async (part) => {
     const response = await fetch(new URL(part, base));
@@ -23,9 +23,9 @@ async function loadEngine() {
   }));
   const wasmURL = URL.createObjectURL(new Blob(chunks, { type: 'application/wasm' }));
   try {
-    await ffmpeg.load({ coreURL: new URL('ffmpeg-core.js', base).href, wasmURL });
+    await engine.load({ coreURL: new URL('ffmpeg-core.js', base).href, wasmURL });
   } catch (error) {
-    ffmpeg.terminate();
+    engine.terminate();
     throw error;
   } finally {
     URL.revokeObjectURL(wasmURL);
@@ -99,12 +99,20 @@ export async function renderVideo(timeline, settings, report, signal) {
   } };
 }
 
-async function encodeSoundtrack(clips, timeline, settings, report, signal) {
+/** The AAC soundtrack of a set of clips, made by an engine of its own so that a running render is left alone. */
+export async function encodeCardSoundtrack(clips, duration) {
+  const engine = new FFmpeg();
+  try {
+    return await encodeSoundtrack(clips, { duration, frameCount: Math.ceil(duration * 30) }, { format: 'mp4' }, () => {}, undefined, engine);
+  } finally { engine.terminate(); }
+}
+
+async function encodeSoundtrack(clips, timeline, settings, report, signal, engine = ffmpeg) {
   const mp4 = settings.format === 'mp4';
   const { duration, frameCount } = timeline;
   report({ progress: 91, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   const sources = [...new Set(clips.map(({ data }) => data.file))];
-  const [, audio] = await Promise.all([loadEngine(), Promise.all(sources.map((file) => readLayerFile(file, { signal })))]);
+  const [, audio] = await Promise.all([loadEngine(engine), Promise.all(sources.map((file) => readLayerFile(file, { signal })))]);
   signal?.throwIfAborted();
   const mount = `/soundtrack-${crypto.randomUUID()}`;
   const output = `${mount}.${mp4 ? 'm4a' : 'flac'}`;
@@ -115,7 +123,7 @@ async function encodeSoundtrack(clips, timeline, settings, report, signal) {
   const inputs = clips.flatMap(({ data }) => ['-i', `${mount}/${files[sources.indexOf(data.file)].name}`]);
   const samples = (seconds) => Math.round(seconds * sampleRate);
   const filters = [];
-  clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut, loopDuration }, index) => {
+  clips.forEach(({ start, end, offset, duration, fadeIn, fadeOut, loopDuration, gain = 1 }, index) => {
     const length = Math.max(1, samples(end) - samples(start));
     const fades = [[fadeIn, 'in'], [fadeOut, 'out']].flatMap(([fade, type]) => fade
       ? [`afade=t=${type}:ss=${samples(fade.start)}:ns=${Math.max(1, samples(fade.length))}:curve=${audioFadeCurves[fade.curve ?? 'linear'].filter},`] : []);
@@ -123,7 +131,7 @@ async function encodeSoundtrack(clips, timeline, settings, report, signal) {
     const repeat = loopDuration && samples(offset + duration) > cycle
       ? `apad=whole_len=${cycle},atrim=end_sample=${cycle},aloop=loop=-1:size=${cycle},` : '';
     const delay = samples(start);
-    filters.push(`[${index}:a:0]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB,${fades.join('')}${repeat}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length}[${delay ? 'trim' : 'clip'}${index}]`);
+    filters.push(`[${index}:a:0]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB,${gain === 1 ? '' : `volume=${gain.toFixed(3)},`}${fades.join('')}${repeat}atrim=start_sample=${samples(offset)}:end_sample=${samples(offset + duration)},asetpts=N/SR/TB,apad,atrim=end_sample=${length}[${delay ? 'trim' : 'clip'}${index}]`);
     if (delay) {
       filters.push(`anullsrc=r=${sampleRate}:cl=stereo,atrim=end_sample=${delay},asetpts=N/SR/TB[silence${index}]`);
       filters.push(`[silence${index}][trim${index}]concat=n=2:v=0:a=1[clip${index}]`);
@@ -140,28 +148,28 @@ async function encodeSoundtrack(clips, timeline, settings, report, signal) {
     report({ progress: 91 + fraction * 6, phase: 'Hangsáv kódolása', prepared: frameCount, encoded: frameCount });
   };
   try {
-    await ffmpeg.createDir(mount);
-    mounted = await ffmpeg.mount('WORKERFS', { blobs: files }, mount);
+    await engine.createDir(mount);
+    mounted = await engine.mount('WORKERFS', { blobs: files }, mount);
     if (!mounted) throw new Error('Az FFmpeg nem tudta megnyitni a hangfájlokat.');
-    ffmpeg.on('progress', progress);
-    const result = await ffmpeg.exec([
+    engine.on('progress', progress);
+    const result = await engine.exec([
       '-stats_period', '0.15', ...inputs,
       '-filter_complex', filters.join(';'), '-map', '[sound]',
       ...audioCodec, '-t', String(duration), output,
     ]).catch((error) => {
-      ffmpeg.terminate();
+      engine.terminate();
       throw error;
     });
     if (result !== 0) throw new Error('Az FFmpeg nem tudta elkészíteni a videó hangsávját.');
-    return new Blob([await ffmpeg.readFile(output)], { type: mp4 ? 'audio/mp4' : 'audio/flac' });
+    return new Blob([await engine.readFile(output)], { type: mp4 ? 'audio/mp4' : 'audio/flac' });
   } finally {
-    ffmpeg.off('progress', progress);
-    if (ffmpeg.loaded) await Promise.allSettled([
+    engine.off('progress', progress);
+    if (engine.loaded) await Promise.allSettled([
       (async () => {
-        if (mounted) await ffmpeg.unmount(mount);
-        await ffmpeg.deleteDir(mount);
+        if (mounted) await engine.unmount(mount);
+        await engine.deleteDir(mount);
       })(),
-      ffmpeg.deleteFile(output),
+      engine.deleteFile(output),
     ]);
   }
 }

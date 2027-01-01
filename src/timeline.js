@@ -1,6 +1,7 @@
 import { captionSceneDuration, captionTiming, phaseFor } from './caption-motion.js';
 import { makeAudioTracks } from './audio-timeline.js';
-import { compositionLayers, isSoundClip, layerSound, layerTrackId } from './layer-composition.js';
+import { compositionLayers, isSoundClip, layerSound, layerTrackId, videoSoundMuted } from './layer-composition.js';
+import { threeSoundClips } from './three-sounds.js';
 import { clipPhase } from './layer-effects';
 export { defaultSceneSeconds } from './caption-motion.js';
 
@@ -36,6 +37,9 @@ function layerAudioClips(composition, origin, from, to, parent) {
       const end = Math.min(to, origin + clip.end + shift);
       if (end <= start) return [];
       if (clip.composition) return clip.disabled ? [] : layerAudioClips(clip.composition, sourceStart - clip.offset, start, end, port);
+      // An AI Three.js layer holds several sounds, each at its own place on the card's clock.
+      if (clip.kind === 'threejs') return clip.disabled || videoSoundMuted(clip) ? []
+        : layerCardSounds(clip.data, sourceStart - clip.offset, start, end, port);
       const data = layerSound(clip);
       if (!data) return [];
       const loopDuration = clip.loopDuration;
@@ -48,6 +52,17 @@ function layerAudioClips(composition, origin, from, to, parent) {
         ...(exit && { fadeOut: { start: clip.offset + clip.duration - exit.seconds, length: exit.seconds, curve: exit.effect } }) }];
     });
   }).flat();
+}
+
+function layerCardSounds(data, zero, from, to, parent) {
+  return threeSoundClips(data.sounds).flatMap((sound) => {
+    const start = Math.max(from, zero + sound.start);
+    const end = Math.min(to, zero + sound.end);
+    if (end - start <= 1e-6) return [];
+    // `card` marks them for the HTML export, which takes these sounds alone onto its page.
+    return [{ ...sound, card: true, port: `${parent}:${sound.id}`, start, end, duration: end - start,
+      offset: sound.offset + start - zero - sound.start }];
+  });
 }
 
 function continuousLayerAudio(clips) {

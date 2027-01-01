@@ -1,15 +1,15 @@
 export const htmlPorts = [
-  { id: 'brand', label: 'Márkanév', hint: '2D szöveg', types: ['text'] },
-  { id: 'headline', label: 'Főcím', hint: '2D / 3D', types: ['text', 'text3d'] },
-  { id: 'subtitle', label: 'Alcím', hint: '2D / 3D', types: ['text', 'text3d'] },
-  { id: 'media', label: 'Kiemelt média', hint: 'Kép vagy kompozíció', types: ['background', 'aiImage', 'mediaMotion', 'layerEditor', 'layerEffect', 'audioVisual'] },
-  { id: 'extra', label: 'Extra réteg', hint: '2D / 3D', types: ['text', 'text3d'] },
-  { id: 'background', label: 'Háttér', hint: 'Háttér vagy AI-kép', types: ['background', 'aiImage'] },
+  { id: 'brand', label: 'Márkanév', hint: '2D szöveg / Three.js', types: ['text', 'threejs'] },
+  { id: 'headline', label: 'Főcím', hint: '2D / 3D / Three.js', types: ['text', 'text3d', 'threejs'] },
+  { id: 'subtitle', label: 'Alcím', hint: '2D / 3D / Three.js', types: ['text', 'text3d', 'threejs'] },
+  { id: 'media', label: 'Kiemelt média', hint: 'Kép vagy kompozíció', types: ['background', 'aiImage', 'mediaMotion', 'layerEditor', 'layerEffect', 'audioVisual', 'threejs'] },
+  { id: 'extra', label: 'Extra réteg', hint: '2D / 3D / Three.js', types: ['text', 'text3d', 'threejs'] },
+  { id: 'background', label: 'Háttér', hint: 'Háttér, AI-kép, Three.js', types: ['background', 'aiImage', 'threejs'] },
 ];
 
 export const htmlTemplates = {
   cinema: 'Mozivászon', 'cinema-full': 'Mozivászon 2', 'cinema-hero': 'Mozivászon 3',
-  split: 'Osztott nézet', paper: 'Magazin', frame: 'Galéria',
+  split: 'Osztott nézet', paper: 'Magazin', frame: 'Galéria', solo: 'Csak a média',
 };
 
 export const defaultHtml = {

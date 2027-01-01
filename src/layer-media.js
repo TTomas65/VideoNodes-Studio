@@ -58,6 +58,8 @@ export async function inspectLayerFile(file, accepted = Object.keys(extensions))
 }
 
 export async function readLayerFile(file, { signal } = {}) {
+  // A synthesised sound is made from its code when it is first needed.
+  if (file.load) return file.load();
   if (file.src) {
     const response = await fetch(file.src, { signal });
     if (response.ok) return response.blob();

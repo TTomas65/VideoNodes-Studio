@@ -48,3 +48,7 @@
   .html-layout aside { grid-row:2; }
   .html-editor .gradient-footer { padding:8px; gap:6px; }
 }
+/* The featured media alone. */
+.html-swatch.solo { background: #05060a; }
+.html-swatch.solo b { display: none; }
+.html-swatch.solo i { position: static; width: 74%; height: 72%; border-radius: 3px; background: linear-gradient(140deg, var(--swatch), #745fae 55%, #1b2840); }

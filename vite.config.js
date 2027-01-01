@@ -8,6 +8,7 @@ import { localFontCatalog } from './scripts/local-fonts.mjs';
 import { t3Pairing } from './scripts/t3-pairing.mjs';
 import { aiCli } from './scripts/ai-cli.mjs';
 import { webFetch } from './scripts/web-fetch.mjs';
+import { three188 } from './scripts/three188-alias.mjs';
 
 const mediaHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -17,14 +18,14 @@ const mediaHeaders = {
 const localSurge = new URL('./src/surge-original.local.js', import.meta.url);
 
 export default defineConfig(({ command, isPreview }) => ({
-  plugins: [react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing(), aiCli(), webFetch()],
-  optimizeDeps: { include: ['pdfjs-dist'], exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web', 'pyodide'] },
+  plugins: [three188(), react(), htmlPlayer(), projectBackups(), textPresets(), localFontCatalog(), t3Pairing(), aiCli(), webFetch()],
+  optimizeDeps: { include: ['pdfjs-dist'], exclude: ['@ffmpeg/ffmpeg', 'onnxruntime-web', 'pyodide', 'three188'] },
   resolve: {
     dedupe: ['mediabunny'],
     alias: command === 'serve' && !isPreview && existsSync(localSurge)
       ? { '#surge-original': fileURLToPath(localSurge) } : {},
   },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [three188()] },
   server: {
     headers: mediaHeaders,
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/backups/saves/**', '**/presets/text/**', '**/Atmeneti/**', '**/Atmeneti2/**'] },

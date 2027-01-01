@@ -17,6 +17,7 @@ import { clipSoundGain, clipVisualEffect } from './layer-effects';
 import { loadVisualAnalysis, visualAnalysis } from './audio-visual-analysis';
 import { drawAudioVisual } from './audio-visual-render';
 import { drawManim, loadManim } from './manim-runtime';
+import { drawThree, loadThree, prepareThreeFrame } from './three-runtime';
 import { mediaMotionFrames } from './media-motion';
 import { galleryEffects } from './media-motion-gallery';
 import { createMotionVideoPreview } from './media-motion-preview';
@@ -536,6 +537,10 @@ function makeLayerDrawers(canvas, images, fps, spiral) {
         const elapsed = idleTime === undefined ? local : idleTime % clip.duration;
         drawManim(context, clip.data, clip.offset + elapsed, width, height);
       }
+      if (clip.kind === 'threejs') {
+        const elapsed = idleTime === undefined ? local : idleTime % clip.duration;
+        drawThree(context, clip.data, clip.offset + elapsed, width, height);
+      }
       if (clip.composition) {
         nestedCanvas ??= layerSurface(width, height);
         nestedPainter ??= makeCompositionPainter(nestedCanvas, images, fps, spiral);
@@ -856,6 +861,7 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
   const hasSpatialText = clips.some(({ kind }) => isSpatialText(kind));
   const visuals = clips.filter(({ kind }) => kind === 'audioVisual');
   const manims = clips.filter(({ kind }) => kind === 'manim');
+  const threes = clips.filter(({ kind }) => kind === 'threejs');
   const models = new Map();
   const videoPosters = new Map();
   let posterQueue = Promise.resolve();
@@ -909,11 +915,12 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
     drawTransition(context, transition.effect, outgoing.canvas, incoming.canvas,
       (time * timeline.fps - transition.start) / (transition.end - transition.start), transition.options, transparent);
   };
-  if (media || hasSpatialText || spiral || visuals.length || manims.length) {
+  if (media || hasSpatialText || spiral || visuals.length || manims.length || threes.length) {
     paint.prepare = async (at, playing = false) => {
       if (spiralLoading) await spiralLoading;
       if (visuals.length) await Promise.all(visuals.map(({ data }) => loadVisualAnalysis(data)));
       if (manims.length) await Promise.all(manims.map(({ data }) => loadManim(data, canvas.width, canvas.height)));
+      if (threes.length) await Promise.all(threes.map(({ data }) => loadThree(data, canvas.width, canvas.height)));
       const { time, index, transition } = position(at);
       const liveVideo = playing && ((enabled && engine?.usable) || spiral) && at <= time + 1e-7 ? motionVideo : null;
       const active = (transition ? [index, index + 1] : [index]).map((sceneIndex) => {
@@ -956,6 +963,10 @@ export function makeTimelineScene(canvas, timeline, images, { transparent = fals
       else motionVideo?.close();
       media?.retain(groups.map(({ scope, frames }) => [scope, frames.filter(item => !canPlayLive(item))]));
       async function prepareGroup({ scope, frames }) {
+        // Three.js frames are made here, so that the drawing that follows need not wait for them.
+        for (const { clip, time: at } of frames) {
+          if (clip.kind === 'threejs') await prepareThreeFrame(clip.data, clip.offset + Math.max(0, at - clip.start), canvas.width, canvas.height);
+        }
         const decoded = new Map();
         const requested = frames.filter(({ clip }) => clip.file || isSpatialText(clip.kind));
         const mesh = requested[0]?.panel;

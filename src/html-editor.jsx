@@ -109,6 +109,8 @@ function HtmlEditor({ data, onChange, onClose, bundle, status, controls, logoInv
             <span className={'html-swatch ' + key} style={{ '--swatch': data.accent }} aria-hidden="true"><b>Aa</b><i /></span>
             {t(name)}
           </button>)}</div>
+        {data.template === 'solo' && <p>{t('Csak a kiemelt média látszik, a teljes ablakban: felirat, logó, gomb és beépített háttér nélkül. A bekötött háttér mögötte marad.')}
+          {bundle && !bundle.scene.tracks.media && ` ${t('Köss be egy médiát a „Kiemelt média” bemenetre.')}`}</p>}
         <h3>{t('Fejléc')}</h3>
         <LogoUpload logo={data.logo} onChange={logo => onChange('logo', logo)} />
         <label className="field">{t('Logó hivatkozása')}
